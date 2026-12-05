@@ -22,6 +22,8 @@ static panel_stats stats;
 static uint8_t scanline[LCD_WIDTH * 3];
 static absolute_time_t keyboard_due;
 static bool fifo_pending, ctrl;
+static bool show_cursor, cursor_drawn;
+static unsigned cursor_x, cursor_y;
 
 static void lcd_cmd_in_window(uint8_t cmd, const uint8_t *data, size_t length)
 {
@@ -92,12 +94,18 @@ void panel_init(void)
     gpio_pull_up(KBD_SDA);
     gpio_pull_up(KBD_SCL);
     lcd_init();
-    panel_reset(TERM_ROWS);
+    panel_reset(TERM_COLUMNS, TERM_ROWS);
 }
 
-void panel_reset(unsigned rows)
+void panel_reset(unsigned columns, unsigned rows)
 {
-    term_reset(&terminal, rows);
+    cursor_drawn = false;
+    term_reset(&terminal, columns, rows);
+}
+
+void panel_set_cursor(bool enabled)
+{
+    show_cursor = enabled;
 }
 
 void panel_write(const char *bytes, size_t length)
@@ -107,8 +115,9 @@ void panel_write(const char *bytes, size_t length)
 
 static void draw_span(unsigned row, unsigned first, unsigned end)
 {
-    unsigned width = (end - first) * CELL_WIDTH;
-    lcd_window(first * CELL_WIDTH, row * CELL_HEIGHT, width, CELL_HEIGHT, 0x2c);
+    unsigned cell_width = LCD_WIDTH / terminal.columns;
+    unsigned width = (end - first) * cell_width;
+    lcd_window(first * cell_width, row * CELL_HEIGHT, width, CELL_HEIGHT, 0x2c);
     for (unsigned y = 0; y < CELL_HEIGHT; ++y) {
         uint8_t *pixel = scanline;
         for (unsigned x = first; x < end; ++x) {
@@ -117,9 +126,18 @@ static void draw_span(unsigned row, unsigned first, unsigned end)
             unsigned bits = (glyph >> ((y / 2) * 4)) & 0xf;
             if (y >= CELL_HEIGHT - 2 && (c->style & TERM_UNDERLINE))
                 bits = 0xf;
+            if (cell_width == 5)   /* Duplicate the center stroke, keep a gutter. */
+                bits = (bits & 3) | ((bits & 0xe) << 1);
+            bool cursor = cursor_drawn && x == cursor_x && row == cursor_y;
             if (c->style & TERM_REVERSE)
-                bits ^= 0xf;
-            for (unsigned p = 0; p < CELL_WIDTH; ++p) {
+                bits ^= (1u << cell_width) - 1;
+            for (unsigned p = 0; p < cell_width; ++p) {
+                if (cursor && y >= CELL_HEIGHT - 2) {
+                    *pixel++ = 0xfc;
+                    *pixel++ = 0xd0;
+                    *pixel++ = 0x20;
+                    continue;
+                }
                 bool set = bits & (1u << p);
                 *pixel++ = set ? 0xfc : 0;
                 *pixel++ = set ? 0xfc : 0;
@@ -135,6 +153,17 @@ static void draw_span(unsigned row, unsigned first, unsigned end)
 
 void panel_flush(void)
 {
+    if (cursor_drawn && (!show_cursor || cursor_x != terminal.x || cursor_y != terminal.y)) {
+        term_damage_cell(&terminal, cursor_x, cursor_y);
+        cursor_drawn = false;
+    }
+    if (show_cursor && !cursor_drawn) {
+        cursor_x = terminal.x;
+        cursor_y = terminal.y;
+        cursor_drawn = true;
+        ++stats.lcd_cursor_updates;
+        term_damage_cell(&terminal, cursor_x, cursor_y);
+    }
     uint32_t start = time_us_32();
     bool drew = false;
     for (unsigned row = 0; row < TERM_ROWS; ++row) {

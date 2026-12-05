@@ -57,12 +57,15 @@ int tgetflag(const char *capability)
 
 int tgetnum(const char *capability)
 {
+#ifdef LOCAL_PICOCALC
+    if (!strcmp(capability, "co"))
+        return game_terminal_columns();
+    if (!strcmp(capability, "li"))
+        return game_terminal_rows();
+#else
     if (!strcmp(capability, "co"))
         return 80;
     if (!strcmp(capability, "li"))
-#ifdef LOCAL_PICOCALC
-        return game_terminal_rows();
-#else
         return 24;
 #endif
     return -1;
@@ -98,8 +101,17 @@ char *tgoto(const char *format, int x, int y)
 void tputs(const char *sequence, int lines, int (*output)(int))
 {
     (void) lines;
-    while (*sequence)
+    /* Upstream tty_delay_output passes this terminfo padding directive
+       during projectile animation. It is not display text. Neither our
+       LCD nor the UART path requires terminal padding. */
+    static const char padding[] = "$<50>";
+    while (*sequence) {
+        if (!strncmp(sequence, padding, sizeof padding - 1)) {
+            sequence += sizeof padding - 1;
+            continue;
+        }
         output((unsigned char) *sequence++);
+    }
 }
 
 char *tparm(const char *format, ...)

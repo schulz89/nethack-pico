@@ -15,13 +15,14 @@ typedef struct {
 typedef struct {
     term_cell cells[TERM_ROWS][TERM_COLUMNS];
     uint8_t dirty_start[TERM_ROWS], dirty_end[TERM_ROWS];
-    unsigned rows, x, y;
+    unsigned rows, columns, x, y;
     unsigned params[3], param_count, state, style;
     int wrap;
 } text_terminal;
 
-void term_reset(text_terminal *terminal, unsigned rows);
+void term_reset(text_terminal *terminal, unsigned columns, unsigned rows);
 void term_write(text_terminal *terminal, const char *bytes, size_t length);
 void term_invalidate(text_terminal *terminal);
+void term_damage_cell(text_terminal *terminal, unsigned x, unsigned y);
 
 #endif

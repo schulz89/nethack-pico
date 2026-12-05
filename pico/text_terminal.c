@@ -12,18 +12,25 @@ static void dirty(text_terminal *t, unsigned y, unsigned first, unsigned end)
         t->dirty_end[y] = end;
 }
 
+void term_damage_cell(text_terminal *t, unsigned x, unsigned y)
+{
+    if (x < t->columns && y < t->rows)
+        dirty(t, y, x, x + 1);
+}
+
 void term_invalidate(text_terminal *t)
 {
     for (unsigned row = 0; row < TERM_ROWS; ++row) {
         t->dirty_start[row] = 0;
-        t->dirty_end[row] = TERM_COLUMNS;
+        t->dirty_end[row] = t->columns;
     }
 }
 
-void term_reset(text_terminal *t, unsigned rows)
+void term_reset(text_terminal *t, unsigned columns, unsigned rows)
 {
     memset(t, 0, sizeof *t);
     t->rows = rows && rows <= TERM_ROWS ? rows : TERM_ROWS;
+    t->columns = columns && columns <= TERM_COLUMNS ? columns : TERM_COLUMNS;
     for (unsigned row = 0; row < TERM_ROWS; ++row)
         for (unsigned col = 0; col < TERM_COLUMNS; ++col)
             t->cells[row][col].character = ' ';
@@ -54,9 +61,9 @@ static void newline(text_terminal *t)
         return;
     }
     memmove(t->cells[0], t->cells[1], (t->rows - 1) * sizeof t->cells[0]);
-    erase_line(t, t->rows - 1, 0, TERM_COLUMNS);
+    erase_line(t, t->rows - 1, 0, t->columns);
     for (unsigned row = 0; row < t->rows; ++row)
-        dirty(t, row, 0, TERM_COLUMNS);
+        dirty(t, row, 0, t->columns);
 }
 
 static unsigned limit(unsigned value, unsigned maximum)
@@ -83,28 +90,30 @@ static void finish_csi(text_terminal *t, unsigned c)
 {
     unsigned p = t->params[0];
     unsigned step = p ? p : 1;
-    t->wrap = 0;
+    /* Styling changes do not move the cursor or cancel a deferred wrap. */
+    if (c != 'm')
+        t->wrap = 0;
     switch (c) {
     case 'H': case 'f':
         t->y = limit(step - 1, t->rows - 1);
-        t->x = limit(t->params[1] ? t->params[1] - 1 : 0, TERM_COLUMNS - 1);
+        t->x = limit(t->params[1] ? t->params[1] - 1 : 0, t->columns - 1);
         break;
     case 'A': t->y -= limit(step, t->y); break;
     case 'B': t->y = limit(t->y + step, t->rows - 1); break;
-    case 'C': t->x = limit(t->x + step, TERM_COLUMNS - 1); break;
+    case 'C': t->x = limit(t->x + step, t->columns - 1); break;
     case 'D': t->x -= limit(step, t->x); break;
     case 'K':
         if (p <= 2)
-            erase_line(t, t->y, p == 0 ? t->x : 0, p == 1 ? t->x + 1 : TERM_COLUMNS);
+            erase_line(t, t->y, p == 0 ? t->x : 0, p == 1 ? t->x + 1 : t->columns);
         break;
     case 'J':
         if (p == 2) {
             for (unsigned row = 0; row < t->rows; ++row)
-                erase_line(t, row, 0, TERM_COLUMNS);
+                erase_line(t, row, 0, t->columns);
         } else if (p == 0) {
-            erase_line(t, t->y, t->x, TERM_COLUMNS);
+            erase_line(t, t->y, t->x, t->columns);
             for (unsigned row = t->y + 1; row < t->rows; ++row)
-                erase_line(t, row, 0, TERM_COLUMNS);
+                erase_line(t, row, 0, t->columns);
         }
         break;
     case 'm': attributes(t); break;
@@ -152,13 +161,13 @@ void term_write(text_terminal *t, const char *bytes, size_t length)
                 t->x -= t->x != 0;
                 t->wrap = 0;
             } else if (c == '\t') {
-                t->x = limit((t->x + 8) & ~7u, TERM_COLUMNS - 1);
+                t->x = limit((t->x + 8) & ~7u, t->columns - 1);
                 t->wrap = 0;
             } else if (c >= 32 && c != 127) {
                 if (t->wrap)
                     newline(t);
                 cell(t, t->y, t->x, c > 126 ? '?' : c, t->style);
-                if (t->x + 1 < TERM_COLUMNS)
+                if (t->x + 1 < t->columns)
                     ++t->x;
                 else
                     t->wrap = 1;

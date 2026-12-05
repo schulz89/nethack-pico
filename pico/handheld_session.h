@@ -8,5 +8,6 @@ void handheld_begin_game(bool local);
 void handheld_game_ended(int status);
 void handheld_print_stats(void);
 int game_terminal_rows(void);
+int game_terminal_columns(void);
 
 #endif

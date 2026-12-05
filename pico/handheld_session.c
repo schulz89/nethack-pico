@@ -14,6 +14,7 @@ enum { MENU_CAPACITY = 32, VISIBLE_GAMES = 18, FIRST_GAME_ROW = 5 };
 static game_playground entries[MENU_CAPACITY];
 static int game_count, selected, first_visible;
 static bool running, local_game;
+static bool wide_font = true;
 static char pending[96], command[sizeof pending];
 static size_t pending_offset, pending_length;
 static size_t command_length;
@@ -69,11 +70,13 @@ static void refresh_menu(void)
     if (selected >= VISIBLE_GAMES)
         first_visible = selected - VISIBLE_GAMES + 1;
 
-    panel_reset(TERM_ROWS);
+    panel_set_cursor(false);
+    panel_reset(wide_font ? 64 : TERM_COLUMNS, TERM_ROWS);
     stdio_puts_raw("\033[H\033[2J");
     screen_line(1, "  NetHack 3.6.7", true);
-    screen_line(3, "  Up/Down: select   Enter: play   N: regular game   R: refresh", false);
-    screen_line(25, "  UART available at 115200 baud", false);
+    screen_line(3, "  Up/Down: select   Enter: play   N: regular game", false);
+    screen_line(25, wide_font ? "  W: full map (80 cols)   R: refresh"
+                              : "  W: wider font (64 cols)   R: refresh", false);
     draw_entries();
 }
 
@@ -85,6 +88,11 @@ void handheld_startup(void)
 
 static void launcher_key(int key, bool local)
 {
+    if (key == 'w' || key == 'W') {
+        wide_font = !wide_font;
+        refresh_menu();
+        return;
+    }
     if (key == 'r' || key == 'R' || key == '?') {
         refresh_menu();
         return;
@@ -153,7 +161,7 @@ static void serial_launcher_key(int key)
             fflush(stdout);
         } else if (command_length == 0) {
             launcher_key(key, false);
-        } else if (command_length == 1 && strchr("jknNrR?", command[0])) {
+        } else if (command_length == 1 && strchr("jknNrRwW?", command[0])) {
             launcher_key(command[0], false);
         } else {
             memcpy(pending, command, command_length);
@@ -228,7 +236,8 @@ void handheld_begin_game(bool local)
 {
     running = true;
     local_game = local;
-    panel_reset(game_terminal_rows());
+    panel_reset(game_terminal_columns(), game_terminal_rows());
+    panel_set_cursor(true);
 }
 
 int game_terminal_rows(void)
@@ -236,8 +245,14 @@ int game_terminal_rows(void)
     return local_game ? TERM_ROWS : 24;
 }
 
+int game_terminal_columns(void)
+{
+    return local_game && wide_font ? 64 : TERM_COLUMNS;
+}
+
 void handheld_game_ended(int status)
 {
+    panel_set_cursor(false);
     if (running) {
         screen_line(game_terminal_rows() - 1, status ? "Game stopped." : "Game ended.", true);
         screen_line(game_terminal_rows(), "Enter: return to game selection", false);
@@ -261,9 +276,11 @@ void handheld_print_stats(void)
 {
     panel_stats s = panel_get_stats();
     printf("PANEL spans=%" PRIu32 " pixels=%" PRIu32 " last_us=%" PRIu32
-           " max_us=%" PRIu32 " key_reads=%" PRIu32 " key_errors=%" PRIu32
+           " max_us=%" PRIu32 " cursor_updates=%" PRIu32
+           " key_reads=%" PRIu32 " key_errors=%" PRIu32
            " key_events=%" PRIu32 "\n",
            s.lcd_spans, s.lcd_pixels, s.lcd_last_flush_us, s.lcd_max_flush_us,
+           s.lcd_cursor_updates,
            s.keyboard_reads, s.keyboard_errors, s.keyboard_events);
     if (!running)
         printf("PANEL launcher_readback=%s\n", panel_check_launcher_pixels() ? "ok" : "unconfirmed");

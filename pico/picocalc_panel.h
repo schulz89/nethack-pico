@@ -17,13 +17,15 @@ typedef struct {
     uint32_t lcd_pixels;
     uint32_t lcd_last_flush_us;
     uint32_t lcd_max_flush_us;
+    uint32_t lcd_cursor_updates;
     uint32_t keyboard_reads;
     uint32_t keyboard_errors;
     uint32_t keyboard_events;
 } panel_stats;
 
 void panel_init(void);
-void panel_reset(unsigned rows);
+void panel_reset(unsigned columns, unsigned rows);
+void panel_set_cursor(bool enabled);
 void panel_write(const char *bytes, size_t length);
 void panel_flush(void);
 int panel_key(void);

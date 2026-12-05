@@ -49,7 +49,7 @@ class Console:
     def send(self, data):
         send(self.fd, data)
 
-    def dismiss_startup_pages(self):
+    def dismiss_pages(self):
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             page = self.buffer.find(b"--More--")
@@ -62,7 +62,7 @@ class Console:
             chunk = os.read(self.fd, 4096)
             self.capture.write(chunk)
             self.buffer.extend(chunk)
-        raise RuntimeError("Startup messages did not settle")
+        raise RuntimeError("Messages did not settle")
 
     def reset(self, picotool, image):
         termios.tcflush(self.fd, termios.TCIFLUSH)
@@ -110,12 +110,16 @@ def main():
     parser.add_argument("--data", type=Path, default=Path(".build/pico-data"))
     parser.add_argument("--all-assets", action="store_true", help="stage all installed data, not just the opening fixture")
     parser.add_argument("--oracle", action="store_true", help="test loading the Oracle after restoring")
+    parser.add_argument("--throw-check", action="store_true",
+                        help="after reaching the Oracle, throw a dagger left and check for leaked padding")
     parser.add_argument("--local-layout", action="store_true",
                         help="play with the LCD layout while controlling the test over UART")
     parser.add_argument("--reuse", help="use an already staged playground ID without uploading")
     parser.add_argument("--discard-interrupted", action="store_true",
                         help="allow clearing a failed test game in the selected playground")
     args = parser.parse_args()
+    if args.throw_check and not args.oracle:
+        parser.error("--throw-check requires --oracle")
     data = [args.data / name for name in EARLY_GAME]
     if args.oracle and not args.all_assets:
         data.append(args.data / "oracle.lev")
@@ -144,16 +148,17 @@ def main():
             for path in data:
                 console.upload(path)
         console.launch(playground, args.local_layout)
-        first = console.expect(rb"Dlvl:1|Destroy old game\?", more=True)
+        first = console.expect(rb"Dlvl:1|Destroy[^?]*game\?", more=True)
         if first != b"Dlvl:1":
             if not (args.reuse and args.discard_interrupted):
                 raise RuntimeError("An existing game locked this playground")
             console.send(b"y")
             console.expect(rb"Dlvl:1", more=True)
         print("New game at depth 1.", flush=True)
-        console.dismiss_startup_pages()
+        console.dismiss_pages()
         console.send(b"\x06\x14")
         console.expect(rb"want to be teleported", more=True)
+        console.dismiss_pages()
         console.send(b">.>")
         console.expect(rb"You descend the stairs", more=True)
         console.expect(rb"Dlvl:2", more=True)
@@ -176,12 +181,29 @@ def main():
             console.send(b"oracle\n")
             depth = console.expect(rb"Dlvl:[5-9](?= )", more=True)
             print(f"Loaded the Oracle at {depth.decode()}.", flush=True)
+        if args.throw_check:
+            console.dismiss_pages()
+            console.send(b"\x17")  # wizard wish
+            console.expect(rb"what do you wish", more=True)
+            console.send(b"an uncursed dagger\n")
+            item = console.expect(rb"[a-zA-Z] - [^\x1b\r\n]*dagger", more=True)
+            console.dismiss_pages()
+            console.send(b"t")
+            console.expect(rb"What do you want to throw", more=True)
+            console.send(item[:1])
+            console.expect(rb"[Ii]n what direction", more=True)
+            console.send(b"h")
+            console.dismiss_pages()
         console.save()
     with capture_path.open("rb") as capture:
         capture.seek(capture_start)
-        if re.search(rb"making a maze|program in disorder|incompatible version", capture.read(),
-                     re.IGNORECASE):
+        output = capture.read()
+        if re.search(rb"making a maze|program in disorder|incompatible version", output, re.IGNORECASE):
             raise RuntimeError("Game reported a resource or runtime error; see UART capture")
+        if args.throw_check:
+            if b"$<50>" in output:
+                raise RuntimeError("Literal terminal padding leaked into projectile output")
+            print("PASS: no terminal padding leaked during the throw.")
     print("PASS: native game, stairs, save, hardware reset, restore at depth 2.")
 
 

@@ -44,11 +44,18 @@ hands-on verification.
 
 | Handheld build measurement | Bytes |
 |---|---:|
-| Flash payload | 1,591,324 |
-| Static main SRAM | 172,760 |
-| Heap span with the 16 KiB stack reserved | 73,000 |
-| Largest sampled live heap in the corrected cross-layout run | 21,416 |
-| Stack watermark in the UART-picker restore/save check | 4,152 |
+| Flash payload, with cursor and both LCD layouts | 1,591,948 |
+| Static main SRAM | 172,776 |
+| Heap span with the 16 KiB stack reserved | 72,984 |
+| Largest sampled live heap in the 64-column → UART regression | 21,408 |
+| Highest stack watermark in that regression | 7,860 |
+
+Projectile regression: on the initial build a leftward dagger throw leaked
+five literal `$<50>` terminal padding directives. Replaying the UART
+stream showed 22 map cells that disagreed with an immediate full redraw.
+With the adapter consuming the padding directive, replaying the same
+leftward throw showed zero disagreements in both the 64- and 80-column layouts.
+The on-device targeting test also moved the LCD cursor overlay.
 
 ### Reproduce the physical tests
 
@@ -67,7 +74,7 @@ scripts/build-pico.sh pico
 scripts/build-pico-data.sh
 scripts/build-pico-game.sh
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/test-picocalc-game.py \
-    --picotool "$picotool" --all-assets --oracle
+    --picotool "$picotool" --all-assets --oracle --throw-check
 ```
 
 On Fedora with the 32-bit glibc runtime installed but no development files, the generator can use workspace-local development headers/start files instead. Download the matching `glibc-devel.i686` RPM, unpack it with `rpm2archive - < package.rpm | tar -xz -C <sysroot>`, and in that extracted `usr/lib/libc.so` linker script point `/usr/lib/libc_nonshared.a` at the extracted archive. Run `NH_I686_SYSROOT=/absolute/path/to/sysroot scripts/build-pico-data.sh`. This is what was used on this WSL host; nothing was installed system-wide for the generators.
@@ -84,10 +91,14 @@ Enter prefers the regular save if present, then the existing wizard save;
 playground. **R** refreshes the list. If no games are staged, use the UART
 provisioning commands above to put game data on the SD card.
 
-The game uses 80×26 text cells locally, a three-line status layout, and
-Tom Thumb bitmap glyphs in 4×12-pixel cells. The LCD driver sends changed
-row spans from a cell grid and one scanline buffer, with no full framebuffer
-or PSRAM. The stock I²C keyboard sends ordinary NetHack commands; arrows
+Local play defaults to **64×26** text cells with a wider 5×12-pixel font
+and a following map viewport. Use **W** in the picker to toggle **80×26**
+full-map mode with 4×12-pixel cells. Both use a three-line status layout
+and a visible amber underline cursor, including when selecting a map
+location with `/`. If you need to refresh the whole screen, use **Ctrl+R**.
+The LCD driver sends changed row spans from a cell grid and one scanline
+buffer, with no full framebuffer or PSRAM. The stock I²C keyboard sends
+ordinary NetHack commands; arrows
 map to `h/j/k/l`, with `y/u/b/n` for diagonals. Shift+S saves. After the
 game exits, **Enter** returns to the picker by resetting the Pico.
 
