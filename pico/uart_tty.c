@@ -58,6 +58,8 @@ int tgetflag(const char *capability)
 int tgetnum(const char *capability)
 {
 #ifdef LOCAL_PICOCALC
+    if (!strcmp(capability, "Co"))
+        return 8;
     if (!strcmp(capability, "co"))
         return game_terminal_columns();
     if (!strcmp(capability, "li"))
@@ -73,15 +75,24 @@ int tgetnum(const char *capability)
 
 char *tgetstr(const char *capability, char **area)
 {
+#ifdef LOCAL_PICOCALC
+    /* init_hilite asks for AF without a termcap string buffer. */
+    static char ansi_foreground[] = "\033[3%dm";
+    if (!strcmp(capability, "AF"))
+        return ansi_foreground;
+#endif
     static const struct { const char *name, *sequence; } entries[] = {
         {"le", "\033[D"}, {"ho", "\033[H"}, {"nd", "\033[C"},
         {"ce", "\033[K"}, {"cd", "\033[J"}, {"cl", "\033[H\033[2J"},
         {"up", "\033[A"}, {"xd", "\033[B"}, {"cm", "\033[%d;%dH"},
         {"so", "\033[7m"}, {"se", "\033[0m"}, {"me", "\033[0m"},
+        {"md", "\033[1m"},
         {"us", "\033[4m"}, {"ue", "\033[0m"},
     };
     for (size_t i = 0; i < sizeof entries / sizeof entries[0]; ++i) {
         if (!strcmp(capability, entries[i].name)) {
+            if (!area || !*area)
+                return NULL;
             char *result = *area;
             strcpy(result, entries[i].sequence);
             *area += strlen(result) + 1;
@@ -116,8 +127,21 @@ void tputs(const char *sequence, int lines, int (*output)(int))
 
 char *tparm(const char *format, ...)
 {
+#ifdef LOCAL_PICOCALC
+    static char sequence[12];
+    va_list args;
+    va_start(args, format);
+    int color = va_arg(args, int);
+    va_end(args);
+    /* AF is the only parameterized color capability we advertise. */
+    if (strcmp(format, "\033[3%dm") || color < 0 || color > 7)
+        abort();
+    snprintf(sequence, sizeof sequence, "\033[3%dm", color);
+    return sequence;
+#else
     (void) format;
     abort(); /* no parameterized color capabilities are advertised */
+#endif
 }
 
 /* No Unix terminal-generated interrupt to mask on UART. */

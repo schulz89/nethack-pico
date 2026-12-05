@@ -103,10 +103,10 @@ static void start_game(bool local, bool wizard)
     setenv("USER", "player", 1);
     const char *options = "!color,!autopickup,!legacy";
     if (wizard)
-        options = local ? "!color,!autopickup,!legacy,statuslines:3,gender:female,align:lawful"
+        options = local ? "color,!autopickup,!legacy,statuslines:3,gender:female,align:lawful"
                         : "!color,!autopickup,!legacy,gender:female,align:lawful";
     else if (local)
-        options = "!color,!autopickup,!legacy,statuslines:3";
+        options = "color,!autopickup,!legacy,statuslines:3";
     setenv("NETHACKOPTIONS", options, 1);
     char *wizard_argv[] = {"nethack", "-D", "-uProbe", "-pValkyrie", "-rhuman", NULL};
     char *normal_argv[] = {"nethack", "-uPlayer", NULL};

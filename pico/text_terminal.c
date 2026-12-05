@@ -74,7 +74,16 @@ static unsigned limit(unsigned value, unsigned maximum)
 static void attributes(text_terminal *t)
 {
     for (unsigned i = 0; i <= t->param_count; ++i) {
-        switch (t->params[i]) {
+        unsigned param = t->params[i];
+        if (param >= 30 && param <= 37) {
+            t->style = (t->style & ~TERM_FG_MASK) | ((TERM_FG_STANDARD + param - 30) << TERM_FG_SHIFT);
+            continue;
+        }
+        if (param >= 90 && param <= 97) {
+            t->style = (t->style & ~TERM_FG_MASK) | ((TERM_FG_BRIGHT + param - 90) << TERM_FG_SHIFT);
+            continue;
+        }
+        switch (param) {
         case 0: t->style = 0; break;
         case 1: t->style |= TERM_BOLD; break;
         case 4: t->style |= TERM_UNDERLINE; break;
@@ -82,6 +91,7 @@ static void attributes(text_terminal *t)
         case 22: t->style &= ~TERM_BOLD; break;
         case 24: t->style &= ~TERM_UNDERLINE; break;
         case 27: t->style &= ~TERM_REVERSE; break;
+        case 39: t->style &= ~TERM_FG_MASK; break;
         }
     }
 }

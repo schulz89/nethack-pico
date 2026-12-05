@@ -38,18 +38,29 @@ int main(void)
     assert(terminal.cells[23][79].character == '@');
     assert(terminal.cells[22][78].character == '+');
 
-    term_reset(&terminal, 64, 26);
-    write_text(&terminal, "\033[1;64H\033[7mX\033[0mY");
-    assert(terminal.cells[0][63].character == 'X');
+    term_reset(&terminal, TERM_LARGE_COLUMNS, 26);
+    write_text(&terminal, "\033[1;53H\033[7mX\033[0mY");
+    assert(terminal.cells[0][52].character == 'X');
     assert(terminal.cells[1][0].character == 'Y');
     assert(terminal.cells[1][0].style == 0);
     terminal.dirty_start[4] = TERM_COLUMNS;
     terminal.dirty_end[4] = 0;
-    term_damage_cell(&terminal, 64, 4);
+    term_damage_cell(&terminal, 53, 4);
     assert(terminal.dirty_end[4] == 0);
-    term_damage_cell(&terminal, 63, 4);
-    assert(terminal.dirty_start[4] == 63 && terminal.dirty_end[4] == 64);
-    assert(terminal.cells[4][63].character == ' ');
-    puts("PASS: split CSI, status text, erase, styled wrap, scroll and both viewports");
+    term_damage_cell(&terminal, 52, 4);
+    assert(terminal.dirty_start[4] == 52 && terminal.dirty_end[4] == 53);
+    assert(terminal.cells[4][52].character == ' ');
+
+    /* Match the two SGR sequences NetHack uses for a bright foreground.
+       The next glyph must return to the unstyled default. */
+    write_text(&terminal, "\033[3;1H\033[1m\033[31");
+    write_text(&terminal, "m!\033[22;36m.\033[7mX\033[0m|\033[97m@\033[39m#");
+    assert(terminal.cells[2][0].style == ((TERM_FG_STANDARD + 1) << TERM_FG_SHIFT | TERM_BOLD));
+    assert(terminal.cells[2][1].style == ((TERM_FG_STANDARD + 6) << TERM_FG_SHIFT));
+    assert(terminal.cells[2][2].style == ((TERM_FG_STANDARD + 6) << TERM_FG_SHIFT | TERM_REVERSE));
+    assert(terminal.cells[2][3].style == 0);
+    assert(terminal.cells[2][4].style == ((TERM_FG_BRIGHT + 7) << TERM_FG_SHIFT));
+    assert(terminal.cells[2][5].style == 0);
+    puts("PASS: split CSI, status, styled wrap, viewports and foreground colors");
     return 0;
 }

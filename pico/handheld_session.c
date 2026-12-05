@@ -71,12 +71,12 @@ static void refresh_menu(void)
         first_visible = selected - VISIBLE_GAMES + 1;
 
     panel_set_cursor(false);
-    panel_reset(wide_font ? 64 : TERM_COLUMNS, TERM_ROWS);
+    panel_reset(wide_font ? TERM_LARGE_COLUMNS : TERM_COLUMNS, TERM_ROWS);
     stdio_puts_raw("\033[H\033[2J");
     screen_line(1, "  NetHack 3.6.7", true);
     screen_line(3, "  Up/Down: select   Enter: play   N: regular game", false);
     screen_line(25, wide_font ? "  W: full map (80 cols)   R: refresh"
-                              : "  W: wider font (64 cols)   R: refresh", false);
+                              : "  W: Tamzen (53 cols)   R: refresh", false);
     draw_entries();
 }
 
@@ -247,7 +247,7 @@ int game_terminal_rows(void)
 
 int game_terminal_columns(void)
 {
-    return local_game && wide_font ? 64 : TERM_COLUMNS;
+    return local_game && wide_font ? TERM_LARGE_COLUMNS : TERM_COLUMNS;
 }
 
 void handheld_game_ended(int status)

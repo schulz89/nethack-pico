@@ -114,12 +114,16 @@ def main():
                         help="after reaching the Oracle, throw a dagger left and check for leaked padding")
     parser.add_argument("--local-layout", action="store_true",
                         help="play with the LCD layout while controlling the test over UART")
+    parser.add_argument("--color-check", action="store_true",
+                        help="require real ANSI foreground colors in the local game output")
     parser.add_argument("--reuse", help="use an already staged playground ID without uploading")
     parser.add_argument("--discard-interrupted", action="store_true",
                         help="allow clearing a failed test game in the selected playground")
     args = parser.parse_args()
     if args.throw_check and not args.oracle:
         parser.error("--throw-check requires --oracle")
+    if args.color_check and not args.local_layout:
+        parser.error("--color-check requires --local-layout")
     data = [args.data / name for name in EARLY_GAME]
     if args.oracle and not args.all_assets:
         data.append(args.data / "oracle.lev")
@@ -164,6 +168,7 @@ def main():
         console.expect(rb"Dlvl:2", more=True)
         print("Descended the stairs to depth 2.", flush=True)
         console.save()
+        local_end = capture.tell()
 
         console.reset(args.picotool, image)
         console.send(f"root {playground}\n".encode())
@@ -204,6 +209,11 @@ def main():
             if b"$<50>" in output:
                 raise RuntimeError("Literal terminal padding leaked into projectile output")
             print("PASS: no terminal padding leaked during the throw.")
+        if args.color_check:
+            colors = set(re.findall(rb"\x1b\[(3[0-7])m", output[:local_end - capture_start]))
+            if len(colors) < 2:
+                raise RuntimeError(f"Expected multiple real ANSI game colors, got {colors}")
+            print(f"PASS: local game emitted ANSI foreground codes {', '.join(c.decode() for c in sorted(colors))}.")
     print("PASS: native game, stairs, save, hardware reset, restore at depth 2.")
 
 

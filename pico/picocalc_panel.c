@@ -1,11 +1,14 @@
 #include "picocalc_panel.h"
 #include "text_terminal.h"
 
+#include <string.h>
+
 #include "hardware/i2c.h"
 #include "hardware/spi.h"
 #include "pico/stdlib.h"
 
 #include "tom_thumb_font.h"
+#include "tamzen_font.h"
 
 enum {
     LCD_CLOCK = 10, LCD_MOSI = 11, LCD_MISO = 12, LCD_CS = 13, LCD_DC = 14, LCD_RESET = 15,
@@ -24,6 +27,14 @@ static absolute_time_t keyboard_due;
 static bool fifo_pending, ctrl;
 static bool show_cursor, cursor_drawn;
 static unsigned cursor_x, cursor_y;
+
+static const uint8_t terminal_palette[17][3] = {
+    {252,252,252}, /* Default foreground; the background stays black. */
+    {0,0,0},       {192,48,48},   {44,168,64},    {180,120,36},
+    {64,112,204},  {160,68,180},  {44,160,172},   {192,192,192},
+    {104,104,104}, {252,108,52},  {104,252,128},  {252,228,84},
+    {112,168,252}, {236,108,252}, {104,236,252},  {252,252,252},
+};
 
 static void lcd_cmd_in_window(uint8_t cmd, const uint8_t *data, size_t length)
 {
@@ -115,22 +126,28 @@ void panel_write(const char *bytes, size_t length)
 
 static void draw_span(unsigned row, unsigned first, unsigned end)
 {
-    unsigned cell_width = LCD_WIDTH / terminal.columns;
-    unsigned width = (end - first) * cell_width;
+    bool large = terminal.columns == TERM_LARGE_COLUMNS;
+    unsigned cell_width = large ? 6 : CELL_WIDTH;
+    /* The 53-column grid leaves two pixels at the right. Repaint those
+       when the last cell changes so switching modes can't leave scraps. */
+    unsigned width = end == terminal.columns ? LCD_WIDTH - first * cell_width
+                                            : (end - first) * cell_width;
     lcd_window(first * cell_width, row * CELL_HEIGHT, width, CELL_HEIGHT, 0x2c);
     for (unsigned y = 0; y < CELL_HEIGHT; ++y) {
         uint8_t *pixel = scanline;
         for (unsigned x = first; x < end; ++x) {
             const term_cell *c = &terminal.cells[row][x];
-            uint32_t glyph = ascii_glyphs[c->character - ' '];
-            unsigned bits = (glyph >> ((y / 2) * 4)) & 0xf;
+            unsigned index = c->character - ' ';
+            unsigned bits = large ? tamzen_glyphs[index][y] : (ascii_glyphs[index] >> ((y / 2) * 4)) & 0xf;
+            unsigned mask = (1u << cell_width) - 1;
             if (y >= CELL_HEIGHT - 2 && (c->style & TERM_UNDERLINE))
-                bits = 0xf;
-            if (cell_width == 5)   /* Duplicate the center stroke, keep a gutter. */
-                bits = (bits & 3) | ((bits & 0xe) << 1);
+                bits = mask;
             bool cursor = cursor_drawn && x == cursor_x && row == cursor_y;
             if (c->style & TERM_REVERSE)
-                bits ^= (1u << cell_width) - 1;
+                bits ^= mask;
+            unsigned color = (c->style & TERM_FG_MASK) >> TERM_FG_SHIFT;
+            if (color >= TERM_FG_STANDARD && color < TERM_FG_BRIGHT && (c->style & TERM_BOLD))
+                color += TERM_FG_BRIGHT - TERM_FG_STANDARD;
             for (unsigned p = 0; p < cell_width; ++p) {
                 if (cursor && y >= CELL_HEIGHT - 2) {
                     *pixel++ = 0xfc;
@@ -139,11 +156,12 @@ static void draw_span(unsigned row, unsigned first, unsigned end)
                     continue;
                 }
                 bool set = bits & (1u << p);
-                *pixel++ = set ? 0xfc : 0;
-                *pixel++ = set ? 0xfc : 0;
-                *pixel++ = set ? (c->character == '@' ? 0x80 : 0xfc) : 0;
+                *pixel++ = set ? terminal_palette[color][0] : 0;
+                *pixel++ = set ? terminal_palette[color][1] : 0;
+                *pixel++ = set ? terminal_palette[color][2] : 0;
             }
         }
+        memset(pixel, 0, scanline + width * 3 - pixel);
         spi_write_blocking(spi1, scanline, width * 3);
     }
     gpio_put(LCD_CS, 1);

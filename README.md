@@ -91,13 +91,17 @@ Enter prefers the regular save if present, then the existing wizard save;
 playground. **R** refreshes the list. If no games are staged, use the UART
 provisioning commands above to put game data on the SD card.
 
-Local play defaults to **64×26** text cells with a wider 5×12-pixel font
-and a following map viewport. Use **W** in the picker to toggle **80×26**
-full-map mode with 4×12-pixel cells. Both use a three-line status layout
+Local play defaults to **53×26** text cells with the regular
+[Tamzen](https://github.com/sunaku/tamzen-font) **6×12** bitmap and a following
+map viewport. Use **W** in the picker to toggle **80×26** full-map mode
+with 4×12-pixel cells. Both use a three-line status layout
 and a visible amber underline cursor, including when selecting a map
 location with `/`. If you need to refresh the whole screen, use **Ctrl+R**.
 The LCD driver sends changed row spans from a cell grid and one scanline
-buffer, with no full framebuffer or PSRAM. The stock I²C keyboard sends
+buffer, with no full framebuffer or PSRAM. Local play enables color by
+default: the LCD and UART mirror render NetHack's ANSI foreground colors
+and bright variants. The normal serial layout still starts without color;
+it can be enabled in NetHack's options. The stock I²C keyboard sends
 ordinary NetHack commands; arrows
 map to `h/j/k/l`, with `y/u/b/n` for diagonals. Shift+S saves. After the
 game exits, **Enter** returns to the picker by resetting the Pico.
@@ -122,7 +126,8 @@ The USB reset interface also remains available for reflashing.
 To exercise the LCD layout with the automated hardware regression, add
 `--local-layout` to `scripts/test-picocalc-game.py`. It starts the 26-row
 game, drives it over UART, then restores using the normal 24-row serial
-layout. `panel` at the serial command console reports LCD update timing,
+layout. Add `--color-check` to require distinct ANSI foreground colors in
+the local game output. `panel` at the serial command console reports LCD update timing,
 LCD launcher readback, and keyboard I²C counters. For a host-only check of
 the supported ANSI sequences, run:
 

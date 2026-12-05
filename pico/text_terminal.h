@@ -4,8 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-enum { TERM_COLUMNS = 80, TERM_ROWS = 26 };
+enum { TERM_COLUMNS = 80, TERM_LARGE_COLUMNS = 53, TERM_ROWS = 26 };
 enum { TERM_REVERSE = 1, TERM_UNDERLINE = 2, TERM_BOLD = 4 };
+enum { TERM_FG_SHIFT = 3, TERM_FG_MASK = 0xf8, TERM_FG_STANDARD = 1, TERM_FG_BRIGHT = 9 };
 
 typedef struct {
     uint8_t character;
