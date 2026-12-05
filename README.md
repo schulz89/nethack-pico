@@ -56,6 +56,11 @@ stream showed 22 map cells that disagreed with an immediate full redraw.
 With the adapter consuming the padding directive, replaying the same
 leftward throw showed zero disagreements in both the 64- and 80-column layouts.
 The on-device targeting test also moved the LCD cursor overlay.
+The later animation regression counted three intermediate LCD updates
+during a dagger throw. A separate disposable-game run verified the first
+serial Enter redraw, erase cancellation and confirmation, Wizard launch,
+and deletion on confirmed death after deliberately keeping the Wizard
+save during restore.
 
 ### Reproduce the physical tests
 
@@ -83,12 +88,18 @@ On Fedora with the 32-bit glibc runtime installed but no development files, the 
 
 The handheld firmware opens an SD game picker on the PicoCalc's 320×320
 screen. Use **Up/Down** to pick a staged playground and **Enter** to play.
-The picker is mirrored to serial: Up/Down and Enter work there too.
-If you attach the terminal after boot, type `?` then Enter to redraw it.
+The picker is mirrored to serial: Up/Down and Enter work there too. The
+UART has no cable-attach event, so if you open the terminal after boot,
+press **Enter once** to show the picker without launching a game. Press
+Enter again to launch the selected entry. `?` then Enter also redraws it.
 The full-data playground `43703821` contains the existing Oracle save.
 Enter prefers the regular save if present, then the existing wizard save;
-**N** starts or resumes the separate regular-mode character in that same
-playground. **R** refreshes the list. If no games are staged, use the UART
+**N** starts or resumes the regular character and **Z** starts or resumes
+the wizard character. **D** opens a confirmation to erase a save; when
+both profiles have saves, choose **N** or **Z** first. **Y** confirms and
+**Esc** cancels. Erasing a save leaves the other profile, game files and
+scores alone. On UART, follow letter shortcuts with Enter. **R** refreshes
+the list. If no games are staged, use the UART
 provisioning commands above to put game data on the SD card.
 
 Local play defaults to **53×26** text cells with the regular
@@ -106,6 +117,10 @@ ordinary NetHack commands; arrows
 map to `h/j/k/l`, with `y/u/b/n` for diagonals. Shift+S saves. After the
 game exits, **Enter** returns to the picker by resetting the Pico.
 
+Projectile and beam animations flush each intermediate LCD frame and wait
+32 ms before advancing. This delay is only applied where NetHack requests
+an animation delay, not to ordinary movement.
+
 Open the PicoCalc UART bridge in Fedora with
 `picocom -b 115200 --omap crlf /dev/ttyUSB0`. The output mapping makes Enter
 send LF, which the firmware command console expects. At the **Pico H
@@ -122,6 +137,13 @@ same game, not separate sessions.
 After saving and exiting with `S`, the firmware prints `NH EXIT`. Enter on
 UART or the keyboard returns to the picker and the serial command console.
 The USB reset interface also remains available for reflashing.
+
+Regular NetHack already consumes a save when it restores successfully.
+Wizard mode still allows keeping a save for development, but an actual,
+confirmed death now removes that saved character too. Refusing a wizard
+death or surviving via life-saving does not delete the save. If the SD
+card cannot remove a file, the game reports the failure instead of
+claiming it was deleted.
 
 To exercise the LCD layout with the automated hardware regression, add
 `--local-layout` to `scripts/test-picocalc-game.py`. It starts the 26-row

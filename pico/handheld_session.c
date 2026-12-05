@@ -10,6 +10,7 @@
 #include "text_terminal.h"
 
 enum { MENU_CAPACITY = 32, VISIBLE_GAMES = 18, FIRST_GAME_ROW = 5 };
+enum { ERASE_IDLE, ERASE_PICK_PROFILE, ERASE_CONFIRM };
 
 static game_playground entries[MENU_CAPACITY];
 static int game_count, selected, first_visible;
@@ -20,6 +21,9 @@ static size_t pending_offset, pending_length;
 static size_t command_length;
 static unsigned serial_escape;
 static bool command_overflow, skip_lf;
+static bool serial_menu_seen;
+static unsigned erase_state, erase_profile, animation_frames;
+static const char *notice = "";
 
 static void screen_line(unsigned row, const char *message, bool highlight)
 {
@@ -44,7 +48,9 @@ static void draw_entries(void)
             char label[56] = "";
             if (index < game_count) {
                 const game_playground *entry = &entries[index];
-                const char *detail = entry->saves & GAME_SAVE_NORMAL ? "Saved game" :
+                const char *detail = entry->saves == (GAME_SAVE_NORMAL | GAME_SAVE_WIZARD)
+                                     ? "Regular and wizard saves" :
+                                     entry->saves & GAME_SAVE_NORMAL ? "Regular save" :
                                      entry->saves & GAME_SAVE_WIZARD ? "Wizard save" : "New game";
                 snprintf(label, sizeof label, "%c %s    %s",
                          index == selected ? '>' : ' ', entry->id, detail);
@@ -52,9 +58,21 @@ static void draw_entries(void)
             screen_line(FIRST_GAME_ROW + i, label, index == selected);
         }
     }
+    if (erase_state == ERASE_CONFIRM) {
+        char question[53];
+        snprintf(question, sizeof question, "Erase %s save in %s?",
+                 erase_profile == GAME_SAVE_NORMAL ? "regular" : "wizard",
+                 entries[selected].id);
+        screen_line(23, question, true);
+        screen_line(24, "Y: erase permanently   Esc: cancel", false);
+    } else if (erase_state == ERASE_PICK_PROFILE) {
+        screen_line(23, "Which save should be erased?", true);
+        screen_line(24, "N: regular   Z: wizard   Esc: cancel", false);
+    } else {
+        screen_line(23, notice, false);
+        screen_line(24, "Select with arrows/Enter, or type a command. ", false);
+    }
     panel_flush();
-    static const char prompt[] = "\033[24;1H\033[KSelect with arrows/Enter, or type a command. ";
-    stdio_put_string(prompt, sizeof prompt - 1, false, true);
 }
 
 static void refresh_menu(void)
@@ -74,7 +92,8 @@ static void refresh_menu(void)
     panel_reset(wide_font ? TERM_LARGE_COLUMNS : TERM_COLUMNS, TERM_ROWS);
     stdio_puts_raw("\033[H\033[2J");
     screen_line(1, "  NetHack 3.6.7", true);
-    screen_line(3, "  Up/Down: select   Enter: play   N: regular game", false);
+    screen_line(2, "  Up/Down: select   Enter: resume   N: regular", false);
+    screen_line(3, "  Z: wizard   D: erase save   W: font   R: refresh", false);
     screen_line(25, wide_font ? "  W: full map (80 cols)   R: refresh"
                               : "  W: Tamzen (53 cols)   R: refresh", false);
     draw_entries();
@@ -88,6 +107,31 @@ void handheld_startup(void)
 
 static void launcher_key(int key, bool local)
 {
+    if (!local)
+        serial_menu_seen = true;
+    if (erase_state == ERASE_CONFIRM) {
+        if (key == 'y' || key == 'Y') {
+            int result = game_storage_erase_save(entries[selected].id, erase_profile);
+            notice = result == 0 ? "Save erased." : "Could not erase that save.";
+            erase_state = ERASE_IDLE;
+            refresh_menu();
+        } else if (key == '\033') {
+            erase_state = ERASE_IDLE;
+            draw_entries();
+        }
+        return;
+    }
+    if (erase_state == ERASE_PICK_PROFILE) {
+        if (key == '\033')
+            erase_state = ERASE_IDLE;
+        else if (key == 'n' || key == 'N' || key == 'z' || key == 'Z') {
+            erase_profile = key == 'n' || key == 'N' ? GAME_SAVE_NORMAL : GAME_SAVE_WIZARD;
+            erase_state = ERASE_CONFIRM;
+        }
+        draw_entries();
+        return;
+    }
+    notice = "";
     if (key == 'w' || key == 'W') {
         wide_font = !wide_font;
         refresh_menu();
@@ -99,14 +143,28 @@ static void launcher_key(int key, bool local)
     }
     if (game_count <= 0)
         return;
+    if (key == 'd' || key == 'D') {
+        unsigned saves = entries[selected].saves;
+        if (!saves) {
+            notice = "No save to erase for this entry.";
+        } else if (saves == (GAME_SAVE_NORMAL | GAME_SAVE_WIZARD)) {
+            erase_state = ERASE_PICK_PROFILE;
+        } else {
+            erase_profile = saves;
+            erase_state = ERASE_CONFIRM;
+        }
+        draw_entries();
+        return;
+    }
     int next = selected;
     switch (key) {
     case PANEL_KEY_UP: case 'k': if (next > 0) --next; break;
     case PANEL_KEY_DOWN: case 'j': if (next + 1 < game_count) ++next; break;
-    case '\n': case '\r': case 'n': case 'N': {
+    case '\n': case '\r': case 'n': case 'N': case 'z': case 'Z': {
         const game_playground *entry = &entries[selected];
-        bool wizard = (key == '\n' || key == '\r') &&
-                      !(entry->saves & GAME_SAVE_NORMAL) && (entry->saves & GAME_SAVE_WIZARD);
+        bool wizard = key == 'z' || key == 'Z' ||
+                      ((key == '\n' || key == '\r') && !(entry->saves & GAME_SAVE_NORMAL)
+                        && (entry->saves & GAME_SAVE_WIZARD));
         const char *mode = local ? (wizard ? "local" : "local-normal")
                                  : (wizard ? "serial" : "serial-normal");
         pending_length = snprintf(pending, sizeof pending, "%s %s\n", mode, entry->id);
@@ -152,6 +210,8 @@ static void serial_launcher_key(int key)
     }
     serial_escape = 0;
     if (key == '\033') {
+        if (erase_state != ERASE_IDLE)
+            launcher_key(key, false);
         serial_escape = 1;
         return;
     }
@@ -160,10 +220,12 @@ static void serial_launcher_key(int key)
             puts("ERR command is too long");
             fflush(stdout);
         } else if (command_length == 0) {
-            launcher_key(key, false);
-        } else if (command_length == 1 && strchr("jknNrRwW?", command[0])) {
+            /* There is no cable-open event on the UART pins. The first
+               empty input shows the picker rather than launching blind. */
+            launcher_key(!serial_menu_seen && erase_state == ERASE_IDLE ? '?' : key, false);
+        } else if (command_length == 1 && strchr("jknNzZdDyYrRwW?", command[0])) {
             launcher_key(command[0], false);
-        } else {
+        } else if (erase_state == ERASE_IDLE) {
             memcpy(pending, command, command_length);
             pending[command_length] = '\n';
             pending_length = command_length + 1;
@@ -232,6 +294,20 @@ void game_console_display(const void *buffer, size_t length)
         panel_write(buffer, length);
 }
 
+/* Upstream asks for a frame delay during projectile and beam animation.
+   Flush before waiting; otherwise the LCD only sees the final input frame. */
+void __wrap_tty_delay_output(void)
+{
+    fflush(stdout);
+    panel_set_cursor(false);
+    uint32_t before = panel_get_stats().lcd_spans;
+    panel_flush();
+    if (panel_get_stats().lcd_spans != before)
+        ++animation_frames;
+    sleep_ms(32);
+    panel_set_cursor(true);
+}
+
 void handheld_begin_game(bool local)
 {
     running = true;
@@ -276,11 +352,11 @@ void handheld_print_stats(void)
 {
     panel_stats s = panel_get_stats();
     printf("PANEL spans=%" PRIu32 " pixels=%" PRIu32 " last_us=%" PRIu32
-           " max_us=%" PRIu32 " cursor_updates=%" PRIu32
+           " max_us=%" PRIu32 " cursor_updates=%" PRIu32 " animation_frames=%u"
            " key_reads=%" PRIu32 " key_errors=%" PRIu32
            " key_events=%" PRIu32 "\n",
            s.lcd_spans, s.lcd_pixels, s.lcd_last_flush_us, s.lcd_max_flush_us,
-           s.lcd_cursor_updates,
+           s.lcd_cursor_updates, animation_frames,
            s.keyboard_reads, s.keyboard_errors, s.keyboard_events);
     if (!running)
         printf("PANEL launcher_readback=%s\n", panel_check_launcher_pixels() ? "ok" : "unconfirmed");

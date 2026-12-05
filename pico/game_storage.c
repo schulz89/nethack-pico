@@ -129,6 +129,39 @@ int game_storage_list(game_playground *entries, size_t capacity)
     return result == FR_OK ? (int)count : translate_error(result);
 }
 
+int game_storage_erase_save(const char *id, unsigned profile)
+{
+    if (!playground_id(id) || (profile != GAME_SAVE_NORMAL && profile != GAME_SAVE_WIZARD)) {
+        errno = EINVAL;
+        return -1;
+    }
+    if (translate_error(f_mount(&filesystem, "0:", 1)) < 0)
+        return -1;
+    char path[42];
+    snprintf(path, sizeof path, "0:/NHPROBE/%s/save/%s", id,
+             profile == GAME_SAVE_NORMAL ? "1Player" : "1wizard");
+    FILINFO info;
+    if (translate_error(f_stat(path, &info)) < 0)
+        return -1;
+    if (info.fattrib & AM_DIR) {
+        errno = EISDIR;
+        return -1;
+    }
+    return translate_error(f_unlink(path));
+}
+
+/* Called from the confirmed-death path, after any life-saving or refusal
+ * to die in wizard mode. SAVEF is relative to the selected playground. */
+void pico_remove_dead_save(const char *name)
+{
+    if (!*name)
+        return;
+    if (unlink(name) == 0)
+        puts("SAVE removed on death.");
+    else if (errno != ENOENT)
+        puts("ERR SD could not remove the dead character's save.");
+}
+
 void game_storage_sync(void)
 {
     for (int i = 0; i < FILE_LIMIT; ++i) {

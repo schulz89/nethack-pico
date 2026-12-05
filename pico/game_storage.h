@@ -12,6 +12,7 @@ typedef struct {
 /* A fresh, single-user FatFs playground on the mainboard SD card. */
 int game_storage_select(const char *name);
 int game_storage_list(game_playground *entries, size_t capacity);
+int game_storage_erase_save(const char *id, unsigned profile);
 void game_storage_sync(void);
 void game_sample_memory(void);
 int game_console_input(void *buffer, size_t length);

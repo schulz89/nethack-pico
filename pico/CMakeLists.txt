@@ -65,6 +65,7 @@ if(NH_PICO_GAME)
         # _read/_write hooks instead of bypassing them via pico_stdio.
         PICO_STDIO_SHORT_CIRCUIT_CLIB_FUNCS=0)
     target_link_libraries(nethack_probe PRIVATE FatFs_SPI pico_rand hardware_i2c)
+    target_link_options(nethack_probe PRIVATE "LINKER:--wrap=tty_delay_output")
     pico_set_linker_script(nethack_probe "${NH_STACK_LINKER_SCRIPT}")
 else()
     add_executable(nethack_probe serial.c $<TARGET_OBJECTS:nethack_objects>)
