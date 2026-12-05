@@ -22,6 +22,7 @@ static size_t command_length;
 static unsigned serial_escape;
 static bool command_overflow, skip_lf;
 static bool serial_menu_seen;
+static absolute_time_t shortcut_enter_until;
 static unsigned erase_state, erase_profile, animation_frames;
 static const char *notice = "";
 
@@ -70,7 +71,7 @@ static void draw_entries(void)
         screen_line(24, "N: regular   Z: wizard   Esc: cancel", false);
     } else {
         screen_line(23, notice, false);
-        screen_line(24, "Select with arrows/Enter, or type a command. ", false);
+        screen_line(24, "", false);
     }
     panel_flush();
 }
@@ -94,8 +95,8 @@ static void refresh_menu(void)
     screen_line(1, "  NetHack 3.6.7", true);
     screen_line(2, "  Up/Down: select   Enter: resume   N: regular", false);
     screen_line(3, "  Z: wizard   D: erase save   W: font   R: refresh", false);
-    screen_line(25, wide_font ? "  W: full map (80 cols)   R: refresh"
-                              : "  W: Tamzen (53 cols)   R: refresh", false);
+    screen_line(4, wide_font ? "  Layout: Tamzen 6x12 (53 columns)"
+                             : "  Layout: full map (80 columns)", false);
     draw_entries();
 }
 
@@ -193,6 +194,12 @@ static int uart_key(void)
         return -1;
     }
     skip_lf = key == '\r';
+    /* Accept the old key-then-Enter habit without interpreting its Enter
+       as a second action (or an answer in a game that just started). */
+    bool trailing_enter = (key == '\r' || key == '\n') && !time_reached(shortcut_enter_until);
+    shortcut_enter_until = nil_time;
+    if (trailing_enter)
+        return -1;
     return skip_lf ? '\n' : key;
 }
 
@@ -215,6 +222,13 @@ static void serial_launcher_key(int key)
         serial_escape = 1;
         return;
     }
+    /* Do not capture lowercase r: it starts the serial root command.
+       The documented uppercase R is an immediate refresh. */
+    if (key > 0 && !command_length && !command_overflow && strchr("jknNzZdDyYRwW", key)) {
+        launcher_key(key, false);
+        shortcut_enter_until = make_timeout_time_ms(250);
+        return;
+    }
     if (key == '\n') {
         if (command_overflow) {
             puts("ERR command is too long");
@@ -223,7 +237,7 @@ static void serial_launcher_key(int key)
             /* There is no cable-open event on the UART pins. The first
                empty input shows the picker rather than launching blind. */
             launcher_key(!serial_menu_seen && erase_state == ERASE_IDLE ? '?' : key, false);
-        } else if (command_length == 1 && strchr("jknNzZdDyYrRwW?", command[0])) {
+        } else if (command_length == 1 && strchr("r?", command[0])) {
             launcher_key(command[0], false);
         } else if (erase_state == ERASE_IDLE) {
             memcpy(pending, command, command_length);

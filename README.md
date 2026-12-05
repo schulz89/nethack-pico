@@ -98,7 +98,8 @@ Enter prefers the regular save if present, then the existing wizard save;
 the wizard character. **D** opens a confirmation to erase a save; when
 both profiles have saves, choose **N** or **Z** first. **Y** confirms and
 **Esc** cancels. Erasing a save leaves the other profile, game files and
-scores alone. On UART, follow letter shortcuts with Enter. **R** refreshes
+scores alone. The displayed letter shortcuts work immediately over UART
+as well as on the keyboard; no Enter is needed. Use uppercase **R** to refresh
 the list. If no games are staged, use the UART
 provisioning commands above to put game data on the SD card.
 
