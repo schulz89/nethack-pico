@@ -1,0 +1,12 @@
+#ifndef NH_HANDHELD_SESSION_H
+#define NH_HANDHELD_SESSION_H
+
+#include <stdbool.h>
+
+void handheld_startup(void);
+void handheld_begin_game(bool local);
+void handheld_game_ended(int status);
+void handheld_print_stats(void);
+int game_terminal_rows(void);
+
+#endif

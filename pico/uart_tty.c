@@ -1,0 +1,113 @@
+/* Minimal fixed ANSI terminal, not a general termcap implementation. */
+#include <stdarg.h>
+#include "hack.h"
+#include "wintty.h"
+#ifdef LOCAL_PICOCALC
+#include "handheld_session.h"
+#endif
+
+char erase_char = '\177';
+char intr_char = '\003';
+char kill_char = '\025';
+short ospeed; /* no terminal padding */
+
+void getwindowsz(void) {}
+void gettty(void) {}
+
+void setftty(void)
+{
+    iflags.cbreak = TRUE;
+    iflags.echo = FALSE;
+    start_screen();
+}
+
+void settty(const char *message)
+{
+    end_screen();
+    if (message)
+        raw_print(message);
+}
+
+int dosuspend(void)
+{
+    pline("No shell or job control on this terminal.");
+    return 0;
+}
+
+void error(const char *format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    vprintf(format, args);
+    va_end(args);
+    putchar('\n');
+    exit(EXIT_FAILURE);
+}
+
+int tgetent(char *buffer, const char *term)
+{
+    (void) buffer;
+    return term && !strcmp(term, "ansi");
+}
+
+int tgetflag(const char *capability)
+{
+    return !strcmp(capability, "bs");
+}
+
+int tgetnum(const char *capability)
+{
+    if (!strcmp(capability, "co"))
+        return 80;
+    if (!strcmp(capability, "li"))
+#ifdef LOCAL_PICOCALC
+        return game_terminal_rows();
+#else
+        return 24;
+#endif
+    return -1;
+}
+
+char *tgetstr(const char *capability, char **area)
+{
+    static const struct { const char *name, *sequence; } entries[] = {
+        {"le", "\033[D"}, {"ho", "\033[H"}, {"nd", "\033[C"},
+        {"ce", "\033[K"}, {"cd", "\033[J"}, {"cl", "\033[H\033[2J"},
+        {"up", "\033[A"}, {"xd", "\033[B"}, {"cm", "\033[%d;%dH"},
+        {"so", "\033[7m"}, {"se", "\033[0m"}, {"me", "\033[0m"},
+        {"us", "\033[4m"}, {"ue", "\033[0m"},
+    };
+    for (size_t i = 0; i < sizeof entries / sizeof entries[0]; ++i) {
+        if (!strcmp(capability, entries[i].name)) {
+            char *result = *area;
+            strcpy(result, entries[i].sequence);
+            *area += strlen(result) + 1;
+            return result;
+        }
+    }
+    return NULL;
+}
+
+char *tgoto(const char *format, int x, int y)
+{
+    static char sequence[24];
+    snprintf(sequence, sizeof sequence, format, y + 1, x + 1);
+    return sequence;
+}
+
+void tputs(const char *sequence, int lines, int (*output)(int))
+{
+    (void) lines;
+    while (*sequence)
+        output((unsigned char) *sequence++);
+}
+
+char *tparm(const char *format, ...)
+{
+    (void) format;
+    abort(); /* no parameterized color capabilities are advertised */
+}
+
+/* No Unix terminal-generated interrupt to mask on UART. */
+void introff(void) {}
+void intron(void) {}
