@@ -32,6 +32,12 @@ refreshes the SD list. **Y** confirms erase; **Esc** cancels. In game,
 **Shift+S** saves and exits. A confirmed death removes that character's save.
 The Tamzen layout shortens the rank title to leave room for the attributes.
 
+Defaults follow the [Debian console profile](https://sources.debian.org/src/nethack/3.6.7-1/debian/console/nethackrc.console/)
+for pet highlighting, the HP bar, fixed inventory letters, inventory colors
+and gold-only autopickup. To override them for a slot, put a `.nethackrc`
+beside its `sysconf` and relaunch. An existing save may retain some
+gameplay options; use **O** in-game to change those.
+
 For serial play, connect the **PicoCalc mainboard USB-C** serial bridge at
 **115200 baud, 8N1, no flow control**. Press **Enter** once if the picker
 isn't visible. Serial shortcuts don't need a trailing Enter. On Linux:

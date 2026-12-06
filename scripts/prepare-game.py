@@ -95,4 +95,17 @@ patch("sys/unix/unixunix.c", [
             if (eraseoldlocks()) {"""),
 ])
 
+patch("src/options.c", [
+    ("""initoptions_finish()
+{
+    nhsym sym = 0;
+""", """initoptions_finish()
+{
+    nhsym sym = 0;
+    /* PicoCalc port, 2026-12-06: defaults precede the per-slot rc file. */
+    extern void pico_default_options(void);
+    pico_default_options();
+"""),
+])
+
 (build / "sources.cmake").write_text(sources)

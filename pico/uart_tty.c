@@ -20,6 +20,31 @@ void __wrap_unlock_file(const char *filename)
 {
     (void)filename;
 }
+
+void pico_default_options(void)
+{
+    char options[] = "color,autopickup,pickup_types:$,!legacy,!number_pad,"
+                     "toptenwin,hilite_pet,hitpointbar,fixinv,safe_pet,sortpack,"
+                     "tombstone,menucolors";
+    char local_status[] = "statuslines:3";
+    /* Debian's console inventory colors, using whole-string glob matching
+       for the Pico build's pmatch backend instead of POSIX regex. */
+    static char rules[][48] = {
+        "\"* blessed *\"=green",
+        "\"* holy *\"=green",
+        "\"* uncursed *\"=yellow",
+        "\"* cursed *\"=red",
+        "\"* unholy *\"=red",
+        "\"* cursed * (being worn)*\"=orange&underline",
+    };
+    config_error_init(FALSE, "PicoCalc defaults", FALSE);
+    (void)parseoptions(options, TRUE, FALSE);
+    if (game_terminal_rows() > 24)
+        (void)parseoptions(local_status, TRUE, FALSE);
+    for (size_t i = 0; i < sizeof rules / sizeof rules[0]; ++i)
+        (void)add_menu_coloring(rules[i]);
+    config_error_done();
+}
 #endif
 
 char erase_char = '\177';

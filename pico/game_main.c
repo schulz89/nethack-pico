@@ -108,13 +108,10 @@ static void start_game(bool local, bool wizard)
     }
     setenv("TERM", "ansi", 1);
     setenv("USER", "player", 1);
-    const char *options = "!color,!autopickup,!legacy";
+    /* Only pin character selection for the fixed Wizard profile. User
+       preferences otherwise override the defaults in the TTY adapter. */
     if (wizard)
-        options = local ? "color,!autopickup,!legacy,statuslines:3,gender:female,align:lawful"
-                        : "!color,!autopickup,!legacy,gender:female,align:lawful";
-    else if (local)
-        options = "color,!autopickup,!legacy,statuslines:3";
-    setenv("NETHACKOPTIONS", options, 1);
+        setenv("NETHACKOPTIONS", "gender:female,align:lawful", 1);
     char *wizard_argv[] = {"nethack", "-D", "-uProbe", "-pValkyrie", "-rhuman", NULL};
     char *normal_argv[] = {"nethack", "-uPlayer", NULL};
     playing = true;
