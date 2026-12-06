@@ -4,6 +4,22 @@
 #include "wintty.h"
 #ifdef LOCAL_PICOCALC
 #include "handheld_session.h"
+
+/* A single game process owns the SD slot. Holding a second writable fd
+ * just for Unix advisory locking makes FatFs reject the real write open.
+ * Keep FatFs file protection and NetHack's per-game level lock intact. */
+boolean __wrap_lock_file(const char *filename, int prefix, int retries)
+{
+    (void)filename;
+    (void)prefix;
+    (void)retries;
+    return TRUE;
+}
+
+void __wrap_unlock_file(const char *filename)
+{
+    (void)filename;
+}
 #endif
 
 char erase_char = '\177';
@@ -86,7 +102,7 @@ char *tgetstr(const char *capability, char **area)
         {"ce", "\033[K"}, {"cd", "\033[J"}, {"cl", "\033[H\033[2J"},
         {"up", "\033[A"}, {"xd", "\033[B"}, {"cm", "\033[%d;%dH"},
         {"so", "\033[7m"}, {"se", "\033[0m"}, {"me", "\033[0m"},
-        {"md", "\033[1m"},
+        {"md", "\033[1m"}, {"mr", "\033[7m"},
         {"us", "\033[4m"}, {"ue", "\033[0m"},
     };
     for (size_t i = 0; i < sizeof entries / sizeof entries[0]; ++i) {

@@ -89,6 +89,32 @@ int game_storage_select(const char *name)
     return result == FR_EXIST ? 0 : translate_error(result);
 }
 
+int game_storage_prepare_play(const char **failed_file)
+{
+    static const char *const data[] = {"sysconf", "dungeon", "quest.dat"};
+    static const char *const state[] = {"perm", "record", "logfile", "xlogfile"};
+    char path[256];
+    for (size_t i = 0; i < count_of(data); ++i) {
+        FILINFO info;
+        *failed_file = data[i];
+        if (full_path(data[i], path) < 0 || translate_error(f_stat(path, &info)) < 0)
+            return -1;
+        if ((info.fattrib & AM_DIR) || !info.fsize) {
+            errno = EINVAL;
+            return -1;
+        }
+    }
+    for (size_t i = 0; i < count_of(state); ++i) {
+        FIL file;
+        *failed_file = state[i];
+        if (full_path(state[i], path) < 0 ||
+            translate_error(f_open(&file, path, FA_OPEN_ALWAYS | FA_WRITE)) < 0 ||
+            translate_error(f_close(&file)) < 0)
+            return -1;
+    }
+    return 0;
+}
+
 int game_storage_list(game_playground *entries, size_t capacity)
 {
     FRESULT result = f_mount(&filesystem, "0:", 1);
@@ -346,16 +372,6 @@ char *getcwd(char *path, size_t size)
         return NULL;
     }
     return strcpy(path, "/");
-}
-
-int fcntl(int fd, int cmd, ...)
-{
-    /* No other process or core accesses the card. Don't claim other fcntls. */
-    if (cmd != F_SETLK) {
-        errno = ENOTSUP;
-        return -1;
-    }
-    return file_slot(fd) < 0 ? -1 : 0;
 }
 
 int chmod(const char *path, mode_t mode) { (void)mode; return access(path, F_OK); }

@@ -10,7 +10,7 @@ import shutil
 import tempfile
 import time
 
-root = Path(__file__).resolve().parents[1]
+root = Path(__file__).resolve().parents[2]
 installed = root / ".build/linux/games/lib/nethackdir"
 run = Path(tempfile.mkdtemp(prefix="smoke-", dir=root / ".build"))
 play = run / "play"

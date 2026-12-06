@@ -5,15 +5,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
 #include <unistd.h>
 
+#include "hardware/rtc.h"
 #include "pico/rand.h"
 #include "pico/stdio_uart.h"
 #include "pico/stdlib.h"
 #include "game_storage.h"
 #include "handheld_session.h"
 #include "probe_stack.h"
+#include "rtc.h"
 
 extern int nh_main(int argc, char **argv);
 extern char __HeapLimit, __end__;
@@ -39,7 +40,8 @@ __attribute__((noreturn)) void _exit(int status)
 {
     game_sample_memory();
     game_storage_sync();
-    printf("\nNH EXIT %d live_sample_peak=%d arena_sample_peak=%d "
+    fflush(stdout);
+    stdio_printf("\nNH EXIT %d live_sample_peak=%d arena_sample_peak=%d "
            "heap_capacity=%lu stack_watermark=%lu stack_reserved=%lu\n",
            status, peak_live, peak_arena,
            (unsigned long)((uintptr_t)&__HeapLimit - (uintptr_t)&__end__),
@@ -99,6 +101,11 @@ incomplete:
 
 static void start_game(bool local, bool wizard)
 {
+    const char *failed_file;
+    if (game_storage_prepare_play(&failed_file) < 0) {
+        handheld_start_error(failed_file);
+        return;
+    }
     setenv("TERM", "ansi", 1);
     setenv("USER", "player", 1);
     const char *options = "!color,!autopickup,!legacy";
@@ -120,12 +127,18 @@ int main(void)
 {
     stdio_init_all();
     stdio_filter_driver(&stdio_uart);
+    /* FatFs supplies time() from the RP2040 RTC. Seed it when unset so
+       scores and filesystem timestamps don't start at 1970. */
+    time_init();
+    datetime_t clock;
+    if (!rtc_get_datetime(&clock) || clock.year < 2026) {
+        const datetime_t fallback = {.year = 2026, .month = 1, .day = 1, .dotw = 4};
+        rtc_set_datetime(&fallback);
+    }
     handheld_startup();
-    puts("Pico H NetHack SD console ready");
+    /* Announce readiness on UART without scrolling the picker footer. */
+    stdio_puts_raw("\033[20;1H\033[KPico H NetHack SD console ready");
 
-    /* Wall clock is relative to a fixed prototype epoch. No RTC setup. */
-    struct timeval epoch = {.tv_sec = 1767225600};
-    settimeofday(&epoch, NULL);
     bool selected = false;
     char line[96];
     for (;;) {
@@ -155,7 +168,10 @@ int main(void)
                     !strcmp(mode, "serial") || !strcmp(mode, "serial-normal"))) {
             if (game_storage_select(folder) == 0)
                 start_game(mode[0] == 'l', !strchr(mode, '-'));
-            perror("ERR game root");
+            else {
+                perror("ERR game root");
+                handheld_start_error("playground");
+            }
         } else {
             puts("ERR expected root ID, put NAME SIZE, panel, play [normal], or local ID");
         }

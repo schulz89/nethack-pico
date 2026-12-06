@@ -1,6 +1,6 @@
 /* Printable ASCII from the regular Tamzen 6x12 BDF; leftmost pixel is bit 0.
  * Source: https://github.com/sunaku/tamzen-font/tree/3255e8259bc9b880c60ab8b737ec8aa574e00d75
- * See tamzen_font.LICENSE for the distribution terms.
+ * See licenses/TAMZEN.txt for the distribution terms.
  */
 static const uint8_t tamzen_glyphs[95][12] = {
     {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, /* U+0020 */

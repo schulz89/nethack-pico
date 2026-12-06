@@ -1,5 +1,6 @@
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "hardware/watchdog.h"
@@ -9,7 +10,7 @@
 #include "picocalc_panel.h"
 #include "text_terminal.h"
 
-enum { MENU_CAPACITY = 32, VISIBLE_GAMES = 18, FIRST_GAME_ROW = 5 };
+enum { MENU_CAPACITY = 32, VISIBLE_GAMES = 16, FIRST_GAME_ROW = 3 };
 enum { ERASE_IDLE, ERASE_PICK_PROFILE, ERASE_CONFIRM };
 
 static game_playground entries[MENU_CAPACITY];
@@ -26,14 +27,41 @@ static absolute_time_t shortcut_enter_until;
 static unsigned erase_state, erase_profile, animation_frames;
 static const char *notice = "";
 
+static int compare_playgrounds(const void *left, const void *right)
+{
+    const game_playground *a = left, *b = right;
+    bool main_a = !strcmp(a->id, GAME_MAIN_ID);
+    bool main_b = !strcmp(b->id, GAME_MAIN_ID);
+    if (main_a != main_b)
+        return main_a ? -1 : 1;
+    return strcmp(a->id, b->id);
+}
+
+static void slot_name(int index, char name[16])
+{
+    bool has_main = game_count > 0 && !strcmp(entries[0].id, GAME_MAIN_ID);
+    if (has_main && index == 0)
+        strcpy(name, "Main game");
+    else
+        snprintf(name, 16, "Slot %u", (unsigned)(index + !has_main));
+}
+
 static void screen_line(unsigned row, const char *message, bool highlight)
 {
     char output[112];
+    const char *style = highlight ? "\033[7m" : "";
+    /* Put picker controls at the bottom of both terminals, not two rows
+       above the LCD footer just because the serial terminal has 24 rows. */
+    unsigned lcd_row = !running && row >= 22 && row <= 24 ? row + TERM_ROWS - 24 : row;
     int length = snprintf(output, sizeof output, "\033[%u;1H\033[K%s%.80s\033[0m",
-                          row, highlight ? "\033[7m" : "", message);
-    if (length > 0 && (size_t)length < sizeof output) {
+                          lcd_row, style, message);
+    if (length > 0 && (size_t)length < sizeof output)
         panel_write(output, length);
-        if (!running && row <= 24)
+    if (!running && row <= 24) {
+        if (lcd_row != row)
+            length = snprintf(output, sizeof output, "\033[%u;1H\033[K%s%.80s\033[0m",
+                              row, style, message);
+        if (length > 0 && (size_t)length < sizeof output)
             stdio_put_string(output, length, false, true);
     }
 }
@@ -41,8 +69,8 @@ static void screen_line(unsigned row, const char *message, bool highlight)
 static void draw_entries(void)
 {
     if (game_count <= 0) {
-        screen_line(FIRST_GAME_ROW, game_count < 0 ? "Cannot read SD card." : "No staged games on SD.", false);
-        screen_line(FIRST_GAME_ROW + 1, "Use the serial tools to stage game data. R retries.", false);
+        screen_line(FIRST_GAME_ROW, game_count < 0 ? "Cannot read SD card." : "No NetHack data on SD.", false);
+        screen_line(FIRST_GAME_ROW + 1, "Copy NHPROBE from the release to the SD root.", false);
     } else {
         for (int i = 0; i < VISIBLE_GAMES; ++i) {
             int index = i + first_visible;
@@ -53,26 +81,33 @@ static void draw_entries(void)
                                      ? "Regular and wizard saves" :
                                      entry->saves & GAME_SAVE_NORMAL ? "Regular save" :
                                      entry->saves & GAME_SAVE_WIZARD ? "Wizard save" : "New game";
-                snprintf(label, sizeof label, "%c %s    %s",
-                         index == selected ? '>' : ' ', entry->id, detail);
+                char name[16];
+                slot_name(index, name);
+                snprintf(label, sizeof label, "%c %-12s %s",
+                         index == selected ? '>' : ' ', name, detail);
             }
             screen_line(FIRST_GAME_ROW + i, label, index == selected);
         }
     }
     if (erase_state == ERASE_CONFIRM) {
-        char question[53];
+        char question[53], name[16];
+        slot_name(selected, name);
         snprintf(question, sizeof question, "Erase %s save in %s?",
                  erase_profile == GAME_SAVE_NORMAL ? "regular" : "wizard",
-                 entries[selected].id);
-        screen_line(23, question, true);
-        screen_line(24, "Y: erase permanently   Esc: cancel", false);
+                 name);
+        screen_line(20, question, true);
+        screen_line(21, "Y: erase permanently   Esc: cancel", false);
     } else if (erase_state == ERASE_PICK_PROFILE) {
-        screen_line(23, "Which save should be erased?", true);
-        screen_line(24, "N: regular   Z: wizard   Esc: cancel", false);
+        screen_line(20, "Which save should be erased?", true);
+        screen_line(21, "N: regular   Z: wizard   Esc: cancel", false);
     } else {
-        screen_line(23, notice, false);
-        screen_line(24, "", false);
+        screen_line(20, notice, false);
+        screen_line(21, "", false);
     }
+    screen_line(22, "Up/Down: select  Enter: play  N: regular  Z: wizard", false);
+    screen_line(23, "D: erase save    W: layout    R: refresh", false);
+    screen_line(24, wide_font ? "Layout: Tamzen 6x12 (53 columns)"
+                             : "Layout: full map (80 columns)", false);
     panel_flush();
 }
 
@@ -80,8 +115,10 @@ static void refresh_menu(void)
 {
     game_count = game_storage_list(entries, MENU_CAPACITY);
     selected = first_visible = 0;
+    if (game_count > 0)
+        qsort(entries, (size_t)game_count, sizeof entries[0], compare_playgrounds);
     for (int i = 0; i < game_count; ++i) {
-        if (entries[i].saves) {
+        if (entries[i].saves || !strcmp(entries[i].id, GAME_MAIN_ID)) {
             selected = i;
             break;
         }
@@ -93,10 +130,6 @@ static void refresh_menu(void)
     panel_reset(wide_font ? TERM_LARGE_COLUMNS : TERM_COLUMNS, TERM_ROWS);
     stdio_puts_raw("\033[H\033[2J");
     screen_line(1, "  NetHack 3.6.7", true);
-    screen_line(2, "  Up/Down: select   Enter: resume   N: regular", false);
-    screen_line(3, "  Z: wizard   D: erase save   W: font   R: refresh", false);
-    screen_line(4, wide_font ? "  Layout: Tamzen 6x12 (53 columns)"
-                             : "  Layout: full map (80 columns)", false);
     draw_entries();
 }
 
@@ -104,6 +137,14 @@ void handheld_startup(void)
 {
     panel_init();
     refresh_menu();
+}
+
+void handheld_start_error(const char *file)
+{
+    static char message[53];
+    snprintf(message, sizeof message, "Cannot prepare SD file: %s", file);
+    notice = message;
+    draw_entries();
 }
 
 static void launcher_key(int key, bool local)
@@ -365,7 +406,7 @@ void handheld_game_ended(int status)
 void handheld_print_stats(void)
 {
     panel_stats s = panel_get_stats();
-    printf("PANEL spans=%" PRIu32 " pixels=%" PRIu32 " last_us=%" PRIu32
+    stdio_printf("PANEL spans=%" PRIu32 " pixels=%" PRIu32 " last_us=%" PRIu32
            " max_us=%" PRIu32 " cursor_updates=%" PRIu32 " animation_frames=%u"
            " key_reads=%" PRIu32 " key_errors=%" PRIu32
            " key_events=%" PRIu32 "\n",
@@ -373,5 +414,5 @@ void handheld_print_stats(void)
            s.lcd_cursor_updates, animation_frames,
            s.keyboard_reads, s.keyboard_errors, s.keyboard_events);
     if (!running)
-        printf("PANEL launcher_readback=%s\n", panel_check_launcher_pixels() ? "ok" : "unconfirmed");
+        stdio_printf("PANEL launcher_readback=%s\n", panel_check_launcher_pixels() ? "ok" : "unconfirmed");
 }

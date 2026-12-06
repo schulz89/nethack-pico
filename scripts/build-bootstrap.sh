@@ -44,6 +44,9 @@ case "${1:-echo}" in
         ;;
     *) echo "Use echo or sd" >&2; exit 2 ;;
 esac
+if [[ ${2:-} == --prepare-only ]]; then
+    exit
+fi
 cmake -S pico -B "$build" -G Ninja -DPICO_BOARD=pico -DPICO_SDK_PATH="$sdk" \
     -DPICO_TINYUSB_PATH="$tinyusb" -DCMAKE_BUILD_TYPE=MinSizeRel -DNH_BOOTSTRAP_ONLY=ON \
     -DNH_FATFS_PATH="$fatfs" -DNH_STACK_LINKER_SCRIPT="$linker"

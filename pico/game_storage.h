@@ -3,6 +3,9 @@
 
 #include <stddef.h>
 
+/* Directory supplied by the release SD package. */
+#define GAME_MAIN_ID "4E484143"
+
 enum { GAME_SAVE_NORMAL = 1, GAME_SAVE_WIZARD = 2 };
 typedef struct {
     char id[9];
@@ -11,6 +14,7 @@ typedef struct {
 
 /* A fresh, single-user FatFs playground on the mainboard SD card. */
 int game_storage_select(const char *name);
+int game_storage_prepare_play(const char **failed_file);
 int game_storage_list(game_playground *entries, size_t capacity);
 int game_storage_erase_save(const char *id, unsigned profile);
 void game_storage_sync(void);

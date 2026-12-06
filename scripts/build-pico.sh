@@ -37,7 +37,7 @@ config = headers / "config.h"
 text = config.read_text()
 original = "#if defined(UNIX) && !defined(ZLIB_COMP) && !defined(COMPRESS)"
 assert text.count(original) == 1
-config.write_text(text.replace(original, "#if 0 /* no external compressor on Pico */"))
+config.write_text(text.replace(original, "#if 0 /* PicoCalc port, 2026-12-05: no external compressor */"))
 with (build / "sources.cmake").open("w") as output:
     print("set(NH_SOURCES", file=output)
     for obj in (build / "objects.txt").read_text().split():
@@ -51,6 +51,9 @@ with (build / "sources.cmake").open("w") as output:
         print(f'    "{matches[0]}"', file=output)
     print(")", file=output)
 PY
+if [[ ${2:-} == --prepare-only ]]; then
+    exit
+fi
 cmake -S pico -B "$build" -G Ninja -DPICO_BOARD="$board" -DPICO_SDK_PATH="$sdk" \
     -DCMAKE_BUILD_TYPE=MinSizeRel \
     -DNH_SOURCE_LIST="$build/sources.cmake" -DNH_SIZE_ONLY=OFF
