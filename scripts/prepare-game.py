@@ -36,6 +36,18 @@ patch("src/end.c", [
 ])
 
 patch("win/tty/wintty.c", [
+    ('''        if (LI < 1 + ROWNO + iflags.wc2_statuslines) {
+            setclipped();
+            tty_cliparound(u.ux, u.uy);
+''', '''        /* PicoCalc port, 2026-12-06: status reflow must not disable
+           horizontal clipping or move the viewport back to the left. */
+        if (CO < COLNO || LI < 1 + ROWNO + iflags.wc2_statuslines) {
+            int previous_clipx = clipx;
+            setclipped();
+            clipx = min(previous_clipx, max(0, COLNO - CO));
+            clipxmax = clipx + CO;
+            tty_cliparound(u.ux, u.uy);
+'''),
     ('''    case BL_TITLE:
         /* when hitpointbar is enabled, rendering will enforce a length
            of 30 on title, padding with spaces or truncating if necessary */
