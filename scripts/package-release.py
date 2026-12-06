@@ -5,6 +5,8 @@ from pathlib import Path
 import tarfile
 import zipfile
 
+from pico_uf2 import validate_uf2
+
 
 def main():
     root = Path(__file__).resolve().parents[1]
@@ -16,6 +18,8 @@ def main():
     sources = releases / f"{stem}-source.tar.gz"
     original_assets = build / "linux/games/lib/nethackdir"
     target_assets = build / "pico-data"
+    uf2 = build / "arm-pico-game/nethack_probe.uf2"
+    validate_uf2(uf2.read_bytes())
     # The picker recognizes this as the main game. SD layout stays compatible
     # with the provisioner, but users never need to type the directory ID.
     playground = "sd-card/NHPROBE/4E484143"
@@ -44,7 +48,7 @@ def main():
         printf_path = build / "pico-sdk-2.1.1/src/rp2_common/pico_printf/printf.c"
         printf_notice = printf_path.read_text().split("#include", 1)[0]
         out.writestr("licenses/Pico-printf.txt", printf_notice)
-        out.write(build / "arm-pico-game/nethack_probe.uf2", "nethack-picocalc.uf2")
+        out.write(uf2, "nethack-picocalc.uf2")
         for name in assets:
             if name in state_files:
                 out.writestr(f"{playground}/{name}", b"")

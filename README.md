@@ -15,7 +15,7 @@ data-capable micro-USB cable for the Pico module.
    For an update, back up the SD card, then merge the new assets without
    replacing `save/`, `record`, `logfile` or `xlogfile`. The included folder
    itself is for a fresh install.
-2. Insert the card. Connect the **Pico module's micro-USB** while holding its
+2. For direct boot, insert the card and connect the **Pico module's micro-USB** while holding its
    BOOTSEL button. Copy **`nethack-picocalc.uf2`** to the `RPI-RP2` drive.
    The Pico reboots automatically. This replaces the module's existing
    firmware, not the contents of the SD card.
@@ -31,6 +31,30 @@ save, **W** switches between the Tamzen layout and the full map, and **R**
 refreshes the SD list. **Y** confirms erase; **Esc** cancels. In game,
 **Shift+S** saves and exits. A confirmed death removes that character's save.
 The Tamzen layout shortens the rank title to leave room for the attributes.
+
+### Optional: install and use pelrun UF2 Loader
+
+The same NetHack UF2 supports direct boot and
+[pelrun UF2 Loader](https://github.com/pelrun/uf2loader#installation) on the
+stock Pico H (RP2040). To use the loader instead of step 2 above:
+
+1. Back up the SD card, and keep a copy of your current firmware if you
+   want to return to it. From the [UF2 Loader releases](https://github.com/pelrun/uf2loader/releases/latest),
+   get matching `bootloader_pico.uf2` and `BOOT2040.UF2` files.
+2. Alongside the existing `NHPROBE/` game data, put `BOOT2040.UF2` in the SD
+   root and `nethack-picocalc.uf2` in `pico1-apps/` on the card.
+3. Flash **`bootloader_pico.uf2`**, not the NetHack UF2, to `RPI-RP2` via
+   the Pico module's micro-USB BOOTSEL connection. Disconnect micro-USB,
+   then power on the PicoCalc while holding **Up**, **F1**, or **F5**.
+   Select NetHack from the loader menu.
+
+Installing the loader changes the Pico's firmware; switching apps programs
+flash, it does not run NetHack from RAM. The NetHack build leaves the
+loader's top 16 KiB of flash unused and does not write onboard flash during
+play. SD game data and saves use the same paths in either boot method.
+On RP2040, avoid the direct BOOTSEL install step once using the loader:
+it can replace the boot entry. If needed, use the physical BOOTSEL button
+to reinstall the loader or return to a direct-boot firmware.
 
 Defaults follow the [Debian console profile](https://sources.debian.org/src/nethack/3.6.7-1/debian/console/nethackrc.console/)
 for pet highlighting, the HP bar, fixed inventory letters, inventory colors
@@ -64,6 +88,8 @@ scripts/build-release.sh
 The script pins and verifies the upstream source archives, generates
 32-bit-compatible game data, builds the UF2, and writes the install ZIP,
 corresponding source archive and SHA-256 checksums under `.build/release/`.
+The build and packager check that every UF2 page stays below the RP2040
+loader's reserved flash region.
 Publish the two archives and `SHA256SUMS` together. The ARM firmware and SD
 data must come from the same build; desktop saves and data aren't portable.
 

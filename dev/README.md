@@ -3,6 +3,16 @@
 See the [beta README](../README.md) for installation and release builds.
 This document preserves the feasibility measurements and hardware-development workflow.
 
+The Windows BOOTSEL-copy automation below assumes **direct boot**. Do not
+use it to update the app on a Pico H with pelrun UF2 Loader installed; copy
+the game UF2 to the SD card's `pico1-apps/` directory instead. To recheck
+the stock Pico flash boundary from the project root:
+
+```sh
+python3 scripts/pico_uf2.py .build/arm-pico-game/nethack_probe.uf2
+PYTHONPATH=scripts python3 dev/tests/test-pico-uf2.py
+```
+
 Beta regression notes: the PicoCalc has one game process. The handheld
 build bypasses Unix's advisory score-file open because FatFs disallows
 opening that file again while it is writable. FatFs protection and

@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Reserve the top 16 KiB of RP2040 main RAM for core 0, below scratch X."""
-import sys
+"""Generate the RP2040 linker map with a larger core-0 stack."""
+import argparse
 from pathlib import Path
 
-source, output = map(Path, sys.argv[1:])
-script = source.read_text()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("source", type=Path)
+parser.add_argument("output", type=Path)
+parser.add_argument("--uf2-loader", action="store_true", help="reserve the top 16 KiB of stock Pico flash")
+args = parser.parse_args()
+script = args.source.read_text()
 changes = {
     "__HeapLimit = ORIGIN(RAM) + LENGTH(RAM);":
         "__HeapLimit = ORIGIN(RAM) + LENGTH(RAM) - SIZEOF(.stack_dummy);",
@@ -17,8 +21,14 @@ changes = {
         '''ASSERT(SIZEOF(.stack_dummy) == 16k, "expected 16 KiB stack")
     ASSERT(ADDR(.heap) + SIZEOF(.heap) <= __HeapLimit, "heap overlaps core 0 stack")''',
 }
+if args.uf2_loader:
+    # The RP2040 loader leaves the application's XIP origin unchanged.
+    # Its reserved top-of-flash region is outside this application's span.
+    changes['INCLUDE "pico_flash_region.ld"'] = (
+        "FLASH(rx) : ORIGIN = 0x10000000, LENGTH = 2048k - 16k")
+
 for old, new in changes.items():
     if script.count(old) != 1:
         raise SystemExit(f"Unsupported SDK linker script: {old!r}")
     script = script.replace(old, new)
-output.write_text(script)
+args.output.write_text(script)

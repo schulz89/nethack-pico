@@ -48,6 +48,9 @@ target_compile_definitions(nethack_objects PRIVATE
 target_compile_options(nethack_objects PRIVATE -Os -ffunction-sections -fdata-sections -fstack-usage)
 
 if(NH_PICO_GAME)
+    if(NOT PICO_BOARD STREQUAL "pico")
+        message(FATAL_ERROR "The handheld game targets the stock Pico/Pico H (PICO_BOARD=pico).")
+    endif()
     if(NOT TARGET tinyusb_device)
         message(FATAL_ERROR "The game prototype requires TinyUSB for reset.")
     endif()
@@ -70,6 +73,8 @@ if(NH_PICO_GAME)
     target_link_options(nethack_probe PRIVATE
         "LINKER:--wrap=tty_delay_output,--wrap=lock_file,--wrap=unlock_file")
     pico_set_linker_script(nethack_probe "${NH_STACK_LINKER_SCRIPT}")
+    pico_set_program_name(nethack_probe "NetHack")
+    pico_set_program_version(nethack_probe "3.6.7")
 else()
     add_executable(nethack_probe "${NH_PROBES}/serial.c" $<TARGET_OBJECTS:nethack_objects>)
 endif()
