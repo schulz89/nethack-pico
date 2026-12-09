@@ -115,6 +115,30 @@ int game_storage_prepare_play(const char **failed_file)
     return 0;
 }
 
+/* NetHack writes the name uncompressed after the version and save-info
+ * headers. Read only that bounded field; never restore from the picker. */
+static void read_save_name(const char *path, char name[GAME_PLAYER_NAME_SIZE])
+{
+    FIL file;
+    UINT got;
+    int length;
+    if (f_open(&file, path, FA_READ) != FR_OK)
+        return;
+    if (f_lseek(&file, game_save_name_offset()) == FR_OK &&
+        f_read(&file, &length, sizeof length, &got) == FR_OK &&
+        got == sizeof length && length == GAME_PLAYER_NAME_SIZE &&
+        f_read(&file, name, GAME_PLAYER_NAME_SIZE, &got) == FR_OK &&
+        got == GAME_PLAYER_NAME_SIZE) {
+        name[GAME_PLAYER_NAME_SIZE - 1] = '\0';
+        for (char *ch = name; *ch; ++ch)
+            if ((unsigned char)*ch < 32 || (unsigned char)*ch >= 127)
+                *ch = '?';
+    } else {
+        name[0] = '\0';
+    }
+    f_close(&file);
+}
+
 int game_storage_list(game_playground *entries, size_t capacity)
 {
     FRESULT result = f_mount(&filesystem, "0:", 1);
@@ -144,11 +168,14 @@ int game_storage_list(game_playground *entries, size_t capacity)
         game_playground *game = &entries[count++];
         strcpy(game->id, entry.fname);
         game->saves = 0;
-        snprintf(path, sizeof path, "0:/NHPROBE/%s/save/1Player", game->id);
-        if (f_stat(path, &file) == FR_OK)
+        game->regular_name[0] = '\0';
+        snprintf(path, sizeof path, "0:/NHPROBE/%s/save/" GAME_REGULAR_SAVE, game->id);
+        if (f_stat(path, &file) == FR_OK && !(file.fattrib & AM_DIR)) {
             game->saves |= GAME_SAVE_NORMAL;
-        snprintf(path, sizeof path, "0:/NHPROBE/%s/save/1wizard", game->id);
-        if (f_stat(path, &file) == FR_OK)
+            read_save_name(path, game->regular_name);
+        }
+        snprintf(path, sizeof path, "0:/NHPROBE/%s/save/" GAME_WIZARD_SAVE, game->id);
+        if (f_stat(path, &file) == FR_OK && !(file.fattrib & AM_DIR))
             game->saves |= GAME_SAVE_WIZARD;
     }
     f_closedir(&directory);
@@ -165,7 +192,7 @@ int game_storage_erase_save(const char *id, unsigned profile)
         return -1;
     char path[42];
     snprintf(path, sizeof path, "0:/NHPROBE/%s/save/%s", id,
-             profile == GAME_SAVE_NORMAL ? "1Player" : "1wizard");
+             profile == GAME_SAVE_NORMAL ? GAME_REGULAR_SAVE : GAME_WIZARD_SAVE);
     FILINFO info;
     if (translate_error(f_stat(path, &info)) < 0)
         return -1;

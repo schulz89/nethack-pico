@@ -30,7 +30,11 @@ Picker: **Up/Down** select, **Enter** resumes or starts regular play,
 save, **W** switches between the Tamzen layout and the full map, and **R**
 refreshes the SD list. **Y** confirms erase; **Esc** cancels. In game,
 **Shift+S** saves and exits. A confirmed death removes that character's save.
-The Tamzen layout shortens the rank title to leave room for the attributes.
+When starting a new regular game, enter a character name (up to 16
+characters), leave it blank for **Player**, or press **Esc** to return to
+the picker. The picker displays the name from the save; Wizard mode
+continues to use **wizard**. On the handheld's default three-row status
+layout, the character name and rank appear on the third row.
 
 ### Optional: install and use pelrun UF2 Loader
 

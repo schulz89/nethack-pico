@@ -99,7 +99,7 @@ incomplete:
     unlink(name);
 }
 
-static void start_game(bool local, bool wizard)
+static void start_game(bool local, bool wizard, const char *name)
 {
     const char *failed_file;
     if (game_storage_prepare_play(&failed_file) < 0) {
@@ -113,7 +113,9 @@ static void start_game(bool local, bool wizard)
     if (wizard)
         setenv("NETHACKOPTIONS", "gender:female,align:lawful", 1);
     char *wizard_argv[] = {"nethack", "-D", "-uProbe", "-pValkyrie", "-rhuman", NULL};
-    char *normal_argv[] = {"nethack", "-uPlayer", NULL};
+    char player_option[GAME_NEW_NAME_MAX + 3];
+    snprintf(player_option, sizeof player_option, "-u%s", *name ? name : "Player");
+    char *normal_argv[] = {"nethack", player_option, NULL};
     playing = true;
     handheld_begin_game(local);
     probe_mark_stack();
@@ -146,6 +148,7 @@ int main(void)
         char folder[9], filename[33], mode[14];
         unsigned size;
         char extra;
+        int mode_end;
         if (sscanf(line, "root %8s %c", folder, &extra) == 1) {
             selected = game_storage_select(folder) == 0;
             if (selected)
@@ -157,14 +160,22 @@ int main(void)
         } else if (!strcmp(line, "panel")) {
             handheld_print_stats();
         } else if (selected && !strcmp(line, "play")) {
-            start_game(false, true);
+            start_game(false, true, "");
         } else if (selected && !strcmp(line, "play normal")) {
-            start_game(false, false);
-        } else if (sscanf(line, "%13s %8s %c", mode, folder, &extra) == 2 &&
+            start_game(false, false, "");
+        } else if (sscanf(line, "%13s %8s%n", mode, folder, &mode_end) == 2 &&
                    (!strcmp(mode, "local") || !strcmp(mode, "local-normal") ||
                     !strcmp(mode, "serial") || !strcmp(mode, "serial-normal"))) {
+            bool wizard = !strchr(mode, '-');
+            const char *suffix = line + mode_end;
+            const char *name = suffix + strspn(suffix, " \t");
+            if ((*suffix && suffix == name) || strlen(name) > GAME_NEW_NAME_MAX ||
+                name[strspn(name, GAME_NAME_CHARACTERS)] || (wizard && *name)) {
+                puts("ERR invalid character name");
+                continue;
+            }
             if (game_storage_select(folder) == 0)
-                start_game(mode[0] == 'l', !strchr(mode, '-'));
+                start_game(mode[0] == 'l', wizard, name);
             else {
                 perror("ERR game root");
                 handheld_start_error("playground");

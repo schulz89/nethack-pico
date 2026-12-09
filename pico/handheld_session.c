@@ -25,6 +25,9 @@ static bool command_overflow, skip_lf;
 static bool serial_menu_seen;
 static absolute_time_t shortcut_enter_until;
 static unsigned erase_state, erase_profile, animation_frames;
+static bool naming, name_local;
+static char new_name[GAME_NEW_NAME_MAX + 1];
+static size_t name_length;
 static const char *notice = "";
 
 static int compare_playgrounds(const void *left, const void *right)
@@ -77,19 +80,28 @@ static void draw_entries(void)
             char label[56] = "";
             if (index < game_count) {
                 const game_playground *entry = &entries[index];
-                const char *detail = entry->saves == (GAME_SAVE_NORMAL | GAME_SAVE_WIZARD)
-                                     ? "Regular and wizard saves" :
-                                     entry->saves & GAME_SAVE_NORMAL ? "Regular save" :
-                                     entry->saves & GAME_SAVE_WIZARD ? "Wizard save" : "New game";
-                char name[16];
+                char name[16], detail[40];
                 slot_name(index, name);
+                const char *regular = entry->regular_name[0]
+                                      ? entry->regular_name : "Regular save";
+                if (entry->saves == (GAME_SAVE_NORMAL | GAME_SAVE_WIZARD))
+                    snprintf(detail, sizeof detail, "%.26s / wizard", regular);
+                else
+                    snprintf(detail, sizeof detail, "%s",
+                             entry->saves & GAME_SAVE_NORMAL ? regular :
+                             entry->saves & GAME_SAVE_WIZARD ? "wizard (Wizard save)" : "New game");
                 snprintf(label, sizeof label, "%c %-12s %s",
                          index == selected ? '>' : ' ', name, detail);
             }
             screen_line(FIRST_GAME_ROW + i, label, index == selected);
         }
     }
-    if (erase_state == ERASE_CONFIRM) {
+    if (naming) {
+        char prompt[53];
+        snprintf(prompt, sizeof prompt, "Character name: %s_", new_name);
+        screen_line(20, prompt, true);
+        screen_line(21, "Enter: accept (blank = Player)   Esc: cancel", false);
+    } else if (erase_state == ERASE_CONFIRM) {
         char question[53], name[16];
         slot_name(selected, name);
         snprintf(question, sizeof question, "Erase %s save in %s?",
@@ -147,10 +159,44 @@ void handheld_start_error(const char *file)
     draw_entries();
 }
 
+static void launch_selected(bool local, bool wizard, const char *name)
+{
+    const char *mode = local ? (wizard ? "local" : "local-normal")
+                             : (wizard ? "serial" : "serial-normal");
+    pending_length = snprintf(pending, sizeof pending, "%s %s%s%s\n",
+                              mode, entries[selected].id, *name ? " " : "", name);
+    pending_offset = 0;
+}
+
+static void name_key(int key)
+{
+    if (key == '\033') {
+        naming = false;
+    } else if (key == '\n' || key == '\r') {
+        naming = false;
+        while (name_length && new_name[name_length - 1] == ' ')
+            new_name[--name_length] = '\0';
+        launch_selected(name_local, false, new_name);
+        return;
+    } else if (key == 8 || key == 127) {
+        if (name_length)
+            new_name[--name_length] = '\0';
+    } else if (key > 0 && key < 127 && strchr(GAME_NAME_CHARACTERS, key) &&
+               name_length < GAME_NEW_NAME_MAX && (key != ' ' || name_length)) {
+        new_name[name_length++] = key;
+        new_name[name_length] = '\0';
+    }
+    draw_entries();
+}
+
 static void launcher_key(int key, bool local)
 {
     if (!local)
         serial_menu_seen = true;
+    if (naming) {
+        name_key(key);
+        return;
+    }
     if (erase_state == ERASE_CONFIRM) {
         if (key == 'y' || key == 'Y') {
             int result = game_storage_erase_save(entries[selected].id, erase_profile);
@@ -207,10 +253,15 @@ static void launcher_key(int key, bool local)
         bool wizard = key == 'z' || key == 'Z' ||
                       ((key == '\n' || key == '\r') && !(entry->saves & GAME_SAVE_NORMAL)
                         && (entry->saves & GAME_SAVE_WIZARD));
-        const char *mode = local ? (wizard ? "local" : "local-normal")
-                                 : (wizard ? "serial" : "serial-normal");
-        pending_length = snprintf(pending, sizeof pending, "%s %s\n", mode, entry->id);
-        pending_offset = 0;
+        if (!wizard && !(entry->saves & GAME_SAVE_NORMAL)) {
+            naming = true;
+            name_local = local;
+            name_length = 0;
+            new_name[0] = '\0';
+            draw_entries();
+        } else {
+            launch_selected(local, wizard, "");
+        }
         return;
     }
     default: return;
@@ -257,6 +308,12 @@ static void serial_launcher_key(int key)
         return;
     }
     serial_escape = 0;
+    if (naming) {
+        launcher_key(key, false);
+        if (key == '\033')
+            serial_escape = 1;
+        return;
+    }
     if (key == '\033') {
         if (erase_state != ERASE_IDLE)
             launcher_key(key, false);

@@ -4,6 +4,13 @@
 #include "wintty.h"
 #ifdef LOCAL_PICOCALC
 #include "handheld_session.h"
+#include "game_storage.h"
+
+size_t game_save_name_offset(void)
+{
+    _Static_assert(GAME_PLAYER_NAME_SIZE == PL_NSIZ, "Save name size mismatch");
+    return sizeof(struct version_info) + sizeof(struct savefile_info);
+}
 
 /* A single game process owns the SD slot. Holding a second writable fd
  * just for Unix advisory locking makes FatFs reject the real write open.
