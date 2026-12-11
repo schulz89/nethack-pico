@@ -40,8 +40,8 @@ When starting a new regular game, enter a character name (up to 16
 characters), leave it blank for **Player**, or press **Esc** to return to
 the picker. The picker displays the name from the save; Wizard mode
 continues to use **wizard**. A new Wizard game started from the picker
-automatically picks a character; the scripted UART test profile still uses
-a fixed Valkyrie. Existing Wizard saves restore normally. In the default
+opens NetHack’s character selection; the scripted UART test profile still
+uses a fixed Valkyrie. Existing Wizard saves restore normally. In the default
 three-row handheld status layout, the character name and rank appear on
 the third row.
 
@@ -159,7 +159,7 @@ BOOTSEL does not need picotool to be installed.
 
 | Bytes | Pico / Pico H | Pico 2 (Arm) |
 |---|---:|---:|
-| ELF flash payload | 1,596,628 | 1,537,256 |
+| ELF flash payload | 1,596,620 | 1,537,256 |
 | Static main SRAM (including alignment) | 174,168 | 174,036 |
 | Core-0 stack reserved | 16,384 | 16,384 |
 | Heap capacity before allocator overhead | 71,592 | 333,868 |

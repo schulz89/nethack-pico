@@ -99,7 +99,7 @@ incomplete:
     unlink(name);
 }
 
-static void start_game(bool local, bool wizard, bool random_character, const char *name)
+static void start_game(bool local, bool wizard, bool picker_wizard, const char *name)
 {
     const char *failed_file;
     if (game_storage_prepare_play(&failed_file) < 0) {
@@ -110,9 +110,9 @@ static void start_game(bool local, bool wizard, bool random_character, const cha
     setenv("USER", "player", 1);
     /* Only pin character selection for the fixed Wizard profile. User
        preferences otherwise override the defaults in the TTY adapter. */
-    if (wizard && !random_character)
+    if (wizard && !picker_wizard)
         setenv("NETHACKOPTIONS", "gender:female,align:lawful", 1);
-    char *random_argv[] = {"nethack", "-D", "-uProbe", "-@", NULL};
+    char *picker_argv[] = {"nethack", "-D", "-uProbe", NULL};
     char *wizard_argv[] = {"nethack", "-D", "-uProbe", "-pValkyrie", "-rhuman", NULL};
     char player_option[GAME_NEW_NAME_MAX + 3];
     snprintf(player_option, sizeof player_option, "-u%s", *name ? name : "Player");
@@ -120,8 +120,8 @@ static void start_game(bool local, bool wizard, bool random_character, const cha
     playing = true;
     handheld_begin_game(local);
     probe_mark_stack();
-    if (random_character)
-        exit(nh_main(4, random_argv));
+    if (picker_wizard)
+        exit(nh_main(3, picker_argv));
     exit(nh_main(wizard ? 5 : 2, wizard ? wizard_argv : normal_argv));
 }
 
@@ -170,8 +170,8 @@ int main(void)
                     !strcmp(mode, "serial") || !strcmp(mode, "serial-normal") ||
                     !strcmp(mode, "local-wizard") || !strcmp(mode, "serial-wizard"))) {
             const char *profile = strchr(mode, '-');
-            bool random_character = profile && !strcmp(profile, "-wizard");
-            bool wizard = !profile || random_character;
+            bool picker_wizard = profile && !strcmp(profile, "-wizard");
+            bool wizard = !profile || picker_wizard;
             const char *suffix = line + mode_end;
             const char *name = suffix + strspn(suffix, " \t");
             if ((*suffix && suffix == name) || strlen(name) > GAME_NEW_NAME_MAX ||
@@ -180,7 +180,7 @@ int main(void)
                 continue;
             }
             if (game_storage_select(folder) == 0)
-                start_game(mode[0] == 'l', wizard, random_character, name);
+                start_game(mode[0] == 'l', wizard, picker_wizard, name);
             else {
                 perror("ERR game root");
                 handheld_start_error("playground");
