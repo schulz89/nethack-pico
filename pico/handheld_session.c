@@ -43,10 +43,7 @@ static int compare_playgrounds(const void *left, const void *right)
 static void slot_name(int index, char name[16])
 {
     bool has_main = game_count > 0 && !strcmp(entries[0].id, GAME_MAIN_ID);
-    if (has_main && index == 0)
-        strcpy(name, "Main game");
-    else
-        snprintf(name, 16, "Slot %u", (unsigned)(index + !has_main));
+    snprintf(name, 16, "Slot %u", (unsigned)(index + !has_main));
 }
 
 static void screen_line(unsigned row, const char *message, bool highlight)
@@ -161,8 +158,8 @@ void handheld_start_error(const char *file)
 
 static void launch_selected(bool local, bool wizard, const char *name)
 {
-    const char *mode = local ? (wizard ? "local" : "local-normal")
-                             : (wizard ? "serial" : "serial-normal");
+    const char *mode = local ? (wizard ? "local-wizard" : "local-normal")
+                             : (wizard ? "serial-wizard" : "serial-normal");
     pending_length = snprintf(pending, sizeof pending, "%s %s%s%s\n",
                               mode, entries[selected].id, *name ? " " : "", name);
     pending_offset = 0;

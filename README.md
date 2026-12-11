@@ -25,10 +25,10 @@ SD card, and a data-capable micro-USB cable for the Pico module.
    BOOTSEL button (including on a fresh Pico 2). Copy the matching UF2 to the
    **root** of the Windows drive in the table. The module reboots automatically.
    If the Pico H already uses pelrun, use the SD loader path below instead.
-3. In the picker, select **Main game** and press **Enter**. Missing data?
+3. In the picker, select **Slot 0** and press **Enter**. Missing data?
    Check the folder path above, reinsert the card, and press **R**.
 
-**Main game** is the release's default SD slot. Numbered slots are other
+**Slot 0** is the release's default SD slot. Numbered slots are other
 NetHack directories already on the card; each has independent saves.
 
 Picker: **Up/Down** select, **Enter** resumes or starts regular play,
@@ -39,8 +39,11 @@ refreshes the SD list. **Y** confirms erase; **Esc** cancels. In game,
 When starting a new regular game, enter a character name (up to 16
 characters), leave it blank for **Player**, or press **Esc** to return to
 the picker. The picker displays the name from the save; Wizard mode
-continues to use **wizard**. On the handheld's default three-row status
-layout, the character name and rank appear on the third row.
+continues to use **wizard**. A new Wizard game started from the picker
+automatically picks a character; the scripted UART test profile still uses
+a fixed Valkyrie. Existing Wizard saves restore normally. In the default
+three-row handheld status layout, the character name and rank appear on
+the third row.
 
 ### Optional: install and use pelrun UF2 Loader
 
@@ -156,7 +159,7 @@ BOOTSEL does not need picotool to be installed.
 
 | Bytes | Pico / Pico H | Pico 2 (Arm) |
 |---|---:|---:|
-| ELF flash payload | 1,596,484 | 1,537,128 |
+| ELF flash payload | 1,596,628 | 1,537,256 |
 | Static main SRAM (including alignment) | 174,168 | 174,036 |
 | Core-0 stack reserved | 16,384 | 16,384 |
 | Heap capacity before allocator overhead | 71,592 | 333,868 |
