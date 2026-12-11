@@ -9,7 +9,8 @@ the game UF2 to the SD card's `pico1-apps/` directory instead. To recheck
 the stock Pico flash boundary from the project root:
 
 ```sh
-python3 scripts/pico_uf2.py .build/arm-pico-game/nethack_probe.uf2
+python3 scripts/pico_uf2.py .build/arm-pico-game/nethack-pico.uf2
+python3 scripts/pico_uf2.py --board pico2 .build/arm-pico2-game/nethack-pico2.uf2
 PYTHONPATH=scripts python3 dev/tests/test-pico-uf2.py
 ```
 
@@ -24,7 +25,34 @@ lock. Recovery still asks before discarding an interrupted game.
 
 Hardware capacities: [Pico/Pico H](https://www.raspberrypi.com/products/raspberry-pi-pico/) has 2 MiB flash and 264 KiB SRAM; [Pico 2](https://www.raspberrypi.com/products/raspberry-pi-pico-2/) has 4 MiB flash and 520 KiB SRAM. On both, the SDK default linker map separates two 4 KiB scratch banks from main SRAM. The [PicoCalc mainboard](https://www.clockworkpi.com/picocalc) adds 8 MB PSRAM and an SD slot; **none of the PSRAM is counted as C heap, static storage, or stack**.
 
-## Measured results
+## Current dual-target regression
+
+See the [main README](../README.md#native-build-memory-and-verification) for
+the current build measurements. The numbers below are historical Pico H
+benchmarks, not results from the latest binaries. The RP2350 port uses the
+same LCD SPI1, keyboard I²C, SD SPI0/DMA and UART0 routing. The exception
+is the pinned FatFs dependency's RP2040-only RTC backend: Pico 2 uses SDK
+uptime added to the same synthetic epoch.
+
+For a direct-boot board, the game harness copies the selected UF2,
+validates UART startup, stages a fresh isolated playground, descends,
+saves, reboots through USB BOOTSEL, and restores. To test a loader-equipped
+Pico H without replacing its loader, first launch the staged SD app from
+the loader menu, leave it at the game picker, and add `--serial-only` to
+reboot from UART instead of reflashing.
+
+```sh
+python3 dev/tests/test-picocalc-game.py --board pico --serial-only \
+    --all-assets --oracle --throw-check --local-layout --color-check
+python3 dev/tests/test-picocalc-game.py --board pico2 \
+    --all-assets --oracle --throw-check --local-layout --color-check
+```
+
+Check the actual keyboard separately: at the picker, use the PicoCalc
+arrow keys and Enter on the disposable slot, confirm the LCD responds,
+then use Shift+S and Y to save. Do not select or erase the active save.
+
+## Historical measured results
 
 ### Serial baseline on physical Pico H
 

@@ -9,9 +9,9 @@ import select
 import termios
 import time
 
-from picocalc_uart import flash, send, uart, windows_path
+from picocalc_uart import flash, send, uart
 
-BOOT = rb"Pico H NetHack SD console ready\r?\n"
+BOOT = {"pico": rb"Pico H", "pico2": rb"Pico 2"}
 # The staged release also contains optional help, tribute, and later levels.
 EARLY_GAME = ("sysconf", "perm", "record", "logfile", "xlogfile", "symbols",
               "dungeon", "quest.dat", "rumors", "oracles", "engrave", "epitaph",
@@ -64,11 +64,19 @@ class Console:
             self.buffer.extend(chunk)
         raise RuntimeError("Messages did not settle")
 
-    def reset(self, picotool, image):
+    def reset(self, args, first=False):
         termios.tcflush(self.fd, termios.TCIFLUSH)
         self.buffer.clear()
-        flash(picotool, image)
-        self.expect(BOOT)
+        if not args.serial_only:
+            flash(args.picotool, args.image, args.board)
+        elif first:
+            # The SD loader has already started the game picker.
+            self.send(b"panel\n")
+            self.expect(rb"PANEL spans=")
+            return
+        else:
+            self.send(b"\n")
+        self.expect(BOOT[args.board] + rb" NetHack SD console ready\r?\n")
 
     def upload(self, path):
         data = path.read_bytes()
@@ -104,9 +112,12 @@ class Console:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--picotool", required=True)
+    parser.add_argument("--picotool", type=Path)
+    parser.add_argument("--board", choices=BOOT, default="pico")
+    parser.add_argument("--serial-only", action="store_true",
+                        help="start from an already loaded picker and reboot via UART after saving")
     parser.add_argument("--port", default="/dev/ttyUSB0")
-    parser.add_argument("--image", type=Path, default=Path(".build/arm-pico-game/nethack_probe.uf2"))
+    parser.add_argument("--image", type=Path)
     parser.add_argument("--data", type=Path, default=Path(".build/pico-data"))
     parser.add_argument("--all-assets", action="store_true", help="stage all installed data, not just the opening fixture")
     parser.add_argument("--oracle", action="store_true", help="test loading the Oracle after restoring")
@@ -120,6 +131,8 @@ def main():
     parser.add_argument("--discard-interrupted", action="store_true",
                         help="allow clearing a failed test game in the selected playground")
     args = parser.parse_args()
+    if args.image is None:
+        args.image = Path(f".build/arm-{args.board}-game/nethack-{args.board}.uf2")
     if args.throw_check and not args.oracle:
         parser.error("--throw-check requires --oracle")
     if args.color_check and not args.local_layout:
@@ -134,7 +147,6 @@ def main():
     for path in data:
         if not path.is_file():
             raise FileNotFoundError(path)
-    image = windows_path(args.image)
     playground = args.reuse or secrets.token_hex(4).upper()
     if not re.fullmatch(r"[0-9A-F]{8}", playground):
         parser.error("playground ID must be eight uppercase hex digits")
@@ -145,7 +157,7 @@ def main():
     with uart(args.port) as fd, capture_path.open("ab", buffering=0) as capture:
         capture_start = capture.tell()
         console = Console(fd, capture)
-        console.reset(args.picotool, image)
+        console.reset(args, first=True)
         console.send(f"root {playground}\n".encode())
         console.expect(rb"ROOT OK\r?\n")
         if not args.reuse:
@@ -170,7 +182,7 @@ def main():
         console.save()
         local_end = capture.tell()
 
-        console.reset(args.picotool, image)
+        console.reset(args)
         console.send(f"root {playground}\n".encode())
         console.expect(rb"ROOT OK\r?\n")
         # Cross the modes in the local test to check shared save compatibility.

@@ -62,6 +62,19 @@ class Game:
                 raise AssertionError(f"Missing {pattern!r}; see {self.log}")
             self.read(0.1)
 
+    def dismiss_pages(self):
+        # The depth status can appear before startup messages (e.g. a moon
+        # notice). Do not let a --More-- prompt consume a gameplay command.
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            page = self.data.find(b"--More--", self.mark)
+            if page >= 0:
+                self.mark = page + len(b"--More--")
+                self.send(b" ")
+            elif not self.read(0.5):
+                return
+        raise AssertionError(f"Messages did not settle; see {self.log}")
+
     def send(self, data):
         os.write(self.fd, data)
 
@@ -96,6 +109,7 @@ class Game:
 
 
 def save(game):
+    game.dismiss_pages()
     game.send(b"S")
     game.expect(rb"Really save")
     game.send(b"y")
@@ -105,6 +119,7 @@ def save(game):
 with Game("new") as game:
     game.expect(rb"Dlvl:1")
     game.measure("new game")
+    game.dismiss_pages()
     game.send(b"\x06\x14")  # wizard map and controlled same-level teleport
     game.expect(rb"want to be teleported")
     game.send(b">.>")  # select revealed stair, then actually descend it

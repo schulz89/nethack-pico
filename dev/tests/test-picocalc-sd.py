@@ -9,7 +9,7 @@ import select
 import termios
 import time
 
-from picocalc_uart import flash, send, uart, windows_path
+from picocalc_uart import flash, send, uart
 
 BOOT_BANNER = b"Pico H SD/memory probe ready"
 
@@ -35,7 +35,6 @@ def main():
                         default=Path(".build/arm-pico-bootstrap/pico_h_sd_probe.uf2"))
     args = parser.parse_args()
 
-    windows_image = windows_path(args.image)
     test_id = secrets.token_hex(4).upper()
     print(f"SD test file: {test_id}.NHP (created only if absent)", flush=True)
 
@@ -43,7 +42,7 @@ def main():
         checksums = []
         for action in ("w", "r"):
             termios.tcflush(fd, termios.TCIFLUSH)
-            flash(args.picotool, windows_image)
+            flash(args.picotool, args.image)
             read_until(fd, BOOT_BANNER + rb"\r?\n")
             send(fd, f"{action} {test_id}\r".encode())
             output = read_until(fd, rb"^(?:PASS|FAIL[^\r\n]*)\r?\n")

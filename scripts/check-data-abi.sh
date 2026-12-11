@@ -13,9 +13,17 @@ for header in onames.h pm.h; do
 done
 flags=(-DNOMAIL -DNOSHELL -DAVOID_WIN_IOCTL)
 "${native_cc[@]}" "${flags[@]}" -I"$host_include" -c scripts/data-abi.c -o "$out/data-abi-32.o"
-arm-none-eabi-gcc -std=gnu17 -mcpu=cortex-m0plus -mthumb "${flags[@]}" \
-    -I"$checked_headers" -c scripts/data-abi.c -o "$out/data-abi-arm.o"
 objcopy -O binary --only-section=.data_abi "$out/data-abi-32.o" "$out/data-abi-32.bin"
-arm-none-eabi-objcopy -O binary --only-section=.data_abi "$out/data-abi-arm.o" "$out/data-abi-arm.bin"
-cmp "$out/data-abi-32.bin" "$out/data-abi-arm.bin"
-echo "ILP32 generator and RP2040 data ABI signatures match."
+for target in pico:cortex-m0plus pico2:cortex-m33; do
+    board=${target%:*}
+    cpu=${target#*:}
+    arm-none-eabi-gcc -std=gnu17 -mcpu="$cpu" -mthumb "${flags[@]}" \
+        -I"$checked_headers" -c scripts/data-abi.c -o "$out/data-abi-$board.o"
+    arm-none-eabi-objcopy -O binary --only-section=.data_abi \
+        "$out/data-abi-$board.o" "$out/data-abi-$board.bin"
+    arm-none-eabi-objcopy -O binary --only-section=.save_abi "$out/data-abi-$board.o" "$out/data-abi-$board-save.bin"
+    cmp "$out/data-abi-32.bin" "$out/data-abi-$board.bin"
+    echo "ILP32 generator and $board ($cpu) data ABI signatures match."
+done
+cmp "$out/data-abi-pico-save.bin" "$out/data-abi-pico2-save.bin"
+echo "Sampled Pico and Pico 2 save record layouts match."

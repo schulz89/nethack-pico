@@ -7,14 +7,14 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "hardware/rtc.h"
 #include "pico/rand.h"
 #include "pico/stdio_uart.h"
 #include "pico/stdlib.h"
 #include "game_storage.h"
 #include "handheld_session.h"
 #include "probe_stack.h"
-#include "rtc.h"
+
+void game_clock_init(void);
 
 extern int nh_main(int argc, char **argv);
 extern char __HeapLimit, __end__;
@@ -126,17 +126,16 @@ int main(void)
 {
     stdio_init_all();
     stdio_filter_driver(&stdio_uart);
-    /* FatFs supplies time() from the RP2040 RTC. Seed it when unset so
-       scores and filesystem timestamps don't start at 1970. */
-    time_init();
-    datetime_t clock;
-    if (!rtc_get_datetime(&clock) || clock.year < 2026) {
-        const datetime_t fallback = {.year = 2026, .month = 1, .day = 1, .dotw = 4};
-        rtc_set_datetime(&fallback);
-    }
+    game_clock_init();
     handheld_startup();
     /* Announce readiness on UART without scrolling the picker footer. */
-    stdio_puts_raw("\033[20;1H\033[KPico H NetHack SD console ready");
+    stdio_puts_raw("\033[20;1H\033[K"
+#if PICO_RP2350
+                   "Pico 2"
+#else
+                   "Pico H"
+#endif
+                   " NetHack SD console ready");
 
     bool selected = false;
     char line[96];

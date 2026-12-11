@@ -49,13 +49,23 @@ target_compile_definitions(nethack_objects PRIVATE
 target_compile_options(nethack_objects PRIVATE -Os -ffunction-sections -fdata-sections -fstack-usage)
 
 if(NH_PICO_GAME)
-    if(NOT PICO_BOARD STREQUAL "pico")
-        message(FATAL_ERROR "The handheld game targets the stock Pico/Pico H (PICO_BOARD=pico).")
+    if(NOT (PICO_BOARD STREQUAL "pico" AND PICO_PLATFORM STREQUAL "rp2040")
+       AND NOT (PICO_BOARD STREQUAL "pico2" AND PICO_PLATFORM STREQUAL "rp2350-arm-s"))
+        message(FATAL_ERROR "Use the stock Pico/Pico H or Arm Pico 2 for the handheld game.")
     endif()
     if(NOT TARGET tinyusb_device)
         message(FATAL_ERROR "The game prototype requires TinyUSB for reset.")
     endif()
     add_subdirectory("${NH_FATFS_PATH}/FatFs_SPI" fatfs)
+    if(PICO_BOARD STREQUAL "pico2")
+        # The pinned FatFs driver includes an RP2040-only RTC adapter.
+        get_target_property(fatfs_sources FatFs_SPI INTERFACE_SOURCES)
+        list(REMOVE_ITEM fatfs_sources "${NH_FATFS_PATH}/FatFs_SPI/src/rtc.c")
+        set_property(TARGET FatFs_SPI PROPERTY INTERFACE_SOURCES "${fatfs_sources}")
+        get_target_property(fatfs_libraries FatFs_SPI INTERFACE_LINK_LIBRARIES)
+        list(REMOVE_ITEM fatfs_libraries hardware_rtc)
+        set_property(TARGET FatFs_SPI PROPERTY INTERFACE_LINK_LIBRARIES "${fatfs_libraries}")
+    endif()
     target_include_directories(nethack_objects PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     foreach(source IN LISTS NH_SOURCES)
         if(source MATCHES "/unixmain\\.c$")
@@ -64,7 +74,7 @@ if(NH_PICO_GAME)
         endif()
     endforeach()
     add_executable(nethack_probe game_main.c game_storage.c picocalc_sd.c probe_stack.c
-        handheld_session.c picocalc_panel.c text_terminal.c
+        handheld_session.c picocalc_panel.c text_terminal.c game_clock.c
         $<TARGET_OBJECTS:nethack_objects>)
     target_compile_definitions(nethack_probe PRIVATE
         LOCAL_PICOCALC PICO_STACK_SIZE=0x4000 PICO_STDIO_USB_ENABLE_RESET_VIA_VENDOR_INTERFACE=1

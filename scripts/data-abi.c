@@ -22,3 +22,14 @@ const uint32_t data_abi[] = {
     sizeof(struct you), sizeof(struct flag),
     NUM_OBJECTS, NUMMONS,
 };
+
+/* Saves are compared only between ARM targets, not against Linux. This
+ * sample of serialized layouts is not a substitute for cross-board restore. */
+__attribute__((used, section(".save_abi")))
+const uint32_t save_abi[] = {
+    sizeof(void *), sizeof(time_t),
+    sizeof(struct context_info), sizeof(struct obj), sizeof(struct monst),
+    sizeof(struct you), sizeof(struct flag), sizeof(struct savefile_info),
+    offsetof(struct obj, oextra), offsetof(struct monst, mextra),
+    sizeof(struct rm), sizeof(stairway), sizeof(dest_area),
+};
