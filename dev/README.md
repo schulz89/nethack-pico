@@ -1,7 +1,7 @@
-# NetHack 3.6.7 on a stock PicoCalc: feasibility probe
+# NetHack 3.6.7 for PicoCalc: developer notes
 
-See the [beta README](../README.md) for installation and release builds.
-This document preserves the feasibility measurements and hardware-development workflow.
+See the [beta README](../README.md) for installation and play.
+This document covers firmware builds, flashing, hardware tests, and feasibility measurements.
 
 The Windows BOOTSEL-copy automation below assumes **direct boot**. Do not
 use it to update the app on a Pico H with pelrun UF2 Loader installed; copy
@@ -21,15 +21,127 @@ NetHack's per-game level lock remain enabled. Launch checks the required
 SD data and initializes missing score/log files before creating a level
 lock. Recovery still asks before discarding an interrupted game.
 
-**Verdict:** Native NetHack 3.6.7 runs on the stock Pico H (RP2040). On physical hardware, the port took the stairs to depth 2, saved to SD, reset, restored at depth 2, and loaded the Oracle. The handheld build adds a local screen and keyboard while retaining the UART path. It uses a larger stack in internal SRAM and a single-user FatFs adapter, not an engine rewrite. Late-game memory headroom remains unproven; Pico 2 has not run this prototype.
+**Original feasibility verdict:** Native NetHack 3.6.7 runs on the stock Pico H (RP2040). On physical hardware, the port took the stairs to depth 2, saved to SD, reset, restored at depth 2, and loaded the Oracle. The handheld build adds a local screen and keyboard while retaining the UART path. It uses a larger stack in internal SRAM and a single-user FatFs adapter, not an engine rewrite. Late-game memory headroom remains unproven; The initial feasibility test did not include Pico 2.
 
 Hardware capacities: [Pico/Pico H](https://www.raspberrypi.com/products/raspberry-pi-pico/) has 2 MiB flash and 264 KiB SRAM; [Pico 2](https://www.raspberrypi.com/products/raspberry-pi-pico-2/) has 4 MiB flash and 520 KiB SRAM. On both, the SDK default linker map separates two 4 KiB scratch banks from main SRAM. The [PicoCalc mainboard](https://www.clockworkpi.com/picocalc) adds 8 MB PSRAM and an SD slot; **none of the PSRAM is counted as C heap, static storage, or stack**.
 
+## Build from source
+
+Use x86-64 Linux or WSL2 with support for running 32-bit x86 binaries. Install:
+
+- Host GCC/G++ with `gcc -m32` and 32-bit glibc development libraries.
+- ARM bare-metal GCC/G++ (`arm-none-eabi-*`), binutils and newlib.
+- Bash, Python 3, curl, tar, coreutils, make, CMake, Ninja, bison, flex, gzip,
+  ncurses development libraries and xterm terminfo.
+
+From the repository or corresponding source archive:
+
+```sh
+scripts/build-release.sh
+```
+
+The script pins and verifies the upstream source archives, generates
+32-bit-compatible game data, builds both UF2s, and writes the install ZIP with one UF2 per board,
+corresponding source archive and SHA-256 checksums under `.build/release/`.
+For individual rebuilds after generating the shared resources:
+
+```sh
+scripts/build-linux.sh
+scripts/build-pico.sh pico --prepare-only
+scripts/build-pico-data.sh
+scripts/build-picotool.sh
+PICO_BOARD=pico  scripts/build-pico-game.sh  # .build/arm-pico-game/nethack-pico.uf2
+PICO_BOARD=pico2 scripts/build-pico-game.sh  # .build/arm-pico2-game/nethack-pico2.uf2
+```
+
+With no board argument or environment variable, `build-pico-game.sh` still
+builds the Pico H and writes the legacy `nethack_probe.uf2` too. The build
+and packager validate both UF2 families and loader bounds. Publish the
+two archives and `SHA256SUMS` together. Desktop saves and resource files
+aren't interchangeable with the Pico builds.
+
+### Flash from Fedora WSL
+
+Keep the **module USB** on Windows. Attach **only the PicoCalc case USB-C
+UART bridge** to Fedora using [usbipd](#pico-h-two-cable-bootstrap-on-windows).
+For a Pico H configured for direct boot, or a Pico 2 with no loader or with
+the verified App partition below:
+
+```sh
+python3 scripts/flash_pico.py pico
+python3 scripts/flash_pico.py pico2
+```
+
+PowerShell copies only to an unambiguous BOOTSEL volume for the selected
+board after the helper validates the local UF2. If the volume is not yet
+mounted, it requests BOOTSEL using `.\picotool.exe reboot -f -u` from
+`C:\Users\victo\Documents\picotool-2.2.0-x64-win\picotool`. Override the path
+with `--picotool /mnt/c/.../picotool.exe` if needed. A module already in
+BOOTSEL does not need picotool to be installed.
+
+### pelrun flash layout
+
+The RP2040 app stays below the loader's top 16 KiB. The SD loader also
+preserves its custom boot page at the **bottom** of flash. Direct BOOTSEL
+copy on RP2040 replaces that page, so it is **not** an update path for a
+loader-equipped Pico H, even though the top of flash is untouched.
+
+On stock Pico 2, pelrun v2.4.1 (and the v2.5 rolling source audited here)
+defines an Arm-compatible App partition at physical offsets
+`[0x2000, 0x400000)` (4,186,112 bytes). Verify a different loader before
+using it: in BOOTSEL, `picotool info -a` should show the loader version and
+the `App` range with the `rp2350-arm-s` family. Alternatively inspect its
+matching `bootloader_pico2.uf2` with `picotool info -a bootloader_pico2.uf2`.
+The Pico 2 NetHack image uses normal Arm Secure app pages at logical XIP
+`0x10000000`, **not** absolute physical placement. The ROM places those
+pages in App when the matching loader partition is installed; the SD UI
+uses the same mapping. The leading RP2350-E10 ignore block is recognized
+by the loader and does not program the loader partition. On a blank Pico 2
+the app instead boots directly from the flash base. NetHack writes game
+state to SD, not module flash.
+
+## Native build memory and verification
+
+| Bytes | Pico / Pico H | Pico 2 (Arm) |
+|---|---:|---:|
+| ELF flash payload | 1,596,620 | 1,537,256 |
+| Static main SRAM (including alignment) | 174,168 | 174,036 |
+| Core-0 stack reserved | 16,384 | 16,384 |
+| Heap capacity before allocator overhead | 71,592 | 333,868 |
+
+The heap ends at the stack bottom. Both builds use internal SRAM only;
+neither depends on PicoCalc PSRAM. The runtime still reports sampled live
+heap and arena peaks, allocation failures, and stack high-water on exit.
+These are build measurements, not worst-case runtime usage.
+
+Both native builds and UF2 validations pass; the ILP32 resource signature
+matches both targets. Earlier Pico H hardware runs verified LCD, SD,
+save/restore at depth 2, and the Oracle (see the historical results below).
+On a physical Pico 2, Windows picotool detected pelrun v2.4.1 and verified
+the NetHack image by flash readback in the App partition. After a normal
+power cycle, the game picker appeared and the case UART reported a
+successful LCD readback and zero keyboard I²C errors. The picker did not
+find usable SD game data on this run. Windows reported a native USB
+descriptor request failure in that loader-backed run. In a separate
+standalone test, picotool wrote and verified NetHack with
+`load --ignore-partitions -v -x` (intentionally replacing pelrun). NetHack
+then accepted `picotool reboot -f -u`, Windows mounted `RP2350`, and the
+PowerShell helper successfully copied the UF2. Do not use
+`--ignore-partitions` for normal loader-preserving updates.
+
+The standalone Pico 2 regression staged 144 SD files, started a Wizard
+game in the LCD layout, descended to depth 2, saved, rebooted via picotool,
+and restored at depth 2. It then loaded the Oracle and passed the color
+and projectile checks. Peak sampled live heap was 22,652 B, peak arena
+26,668 B, and stack high-water 7,960 B. The historical Pico H handheld
+regression measured 21,408 B sampled live heap and 7,860 B stack
+high-water. Neither run demonstrated worst-case memory use. Actual key
+presses and a rerun on the current Pico H build are still pending.
+
 ## Current dual-target regression
 
-See the [main README](../README.md#native-build-memory-and-verification) for
-the current build measurements. The numbers below are historical Pico H
-benchmarks, not results from the latest binaries. The RP2350 port uses the
+See [native build memory and verification](#native-build-memory-and-verification)
+for the build measurements. The RP2350 port uses the
 same LCD SPI1, keyboard I²C, SD SPI0/DMA and UART0 routing. The exception
 is the pinned FatFs dependency's RP2040-only RTC backend: Pico 2 uses SDK
 uptime added to the same synthetic epoch.

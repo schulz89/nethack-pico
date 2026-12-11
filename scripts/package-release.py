@@ -52,7 +52,6 @@ def main():
         out.writestr("licenses/Pico-printf.txt", printf_notice)
         for image in firmware.values():
             out.write(image, image.name)
-        out.write(firmware["pico"], "nethack-picocalc.uf2")  # legacy Pico H name
         for name in assets:
             if name in state_files:
                 out.writestr(f"{playground}/{name}", b"")
@@ -61,7 +60,7 @@ def main():
         out.writestr(f"{playground}/save/", "")
         out.writestr("SOURCE.txt",
                      f"Corresponding source: {sources.name}, distributed alongside this ZIP.\n"
-                     "See README.md for build instructions and THIRD_PARTY.md for upstream sources.\n")
+                     "See dev/README.md in the source archive for build instructions and THIRD_PARTY.md for upstream sources.\n")
 
     def source_members(info):
         # Build caches and editor/bytecode files are not source deliverables.
