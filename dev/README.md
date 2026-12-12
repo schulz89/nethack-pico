@@ -100,6 +100,41 @@ by the loader and does not program the loader partition. On a blank Pico 2
 the app instead boots directly from the flash base. NetHack writes game
 state to SD, not module flash.
 
+### Pico 2: SD error after launching from pelrun
+
+If the NetHack picker says **Cannot read SD card**, the app has already
+started. That message means FatFs could not mount the card or read the
+`NHPROBE` directory, not that the game resources are missing. A successful
+mount with no usable slots instead shows **No NetHack data on SD**.
+
+After selecting NetHack in pelrun and seeing the error, turn the PicoCalc
+fully off with the Pico module USB disconnected, then turn it back on
+without holding a menu key. This boots the already-installed App
+partition without first running the SD menu, and does not replace the
+loader or change any saves. If this works but selecting NetHack in pelrun
+fails with the same card and UF2, the menu-to-app warm reboot is the
+distinguishing condition. Pressing **R** in the picker retries the scan
+without a power cycle.
+
+For a diagnostic build, capture the PicoCalc case UART at 115200 baud
+during both launches. NetHack logs the failing SD operation, numeric
+FatFs result (for example, 1 = disk I/O error, 3 = not ready,
+13 = no recognized filesystem), and elapsed milliseconds on a scan
+failure. Include the loader and matching menu versions in the report.
+
+The Pico 2 build uses SPI polling for SD transfers by default after a
+polling test build resolved the reported stall. Pico / Pico H still
+uses DMA. This changes the transfer path, not FatFs or the SD format.
+To compare against DMA on the same Pico 2, build:
+
+```sh
+NH_SD_NO_DMA=OFF scripts/build-pico-game.sh pico2
+```
+
+This writes the comparison image to
+`.build/arm-pico2-game-sd-override/nethack-pico2.uf2`, separate from
+the default build.
+
 ## Native build memory and verification
 
 | Bytes | Pico / Pico H | Pico 2 (Arm) |
@@ -142,8 +177,9 @@ presses and a rerun on the current Pico H build are still pending.
 
 See [native build memory and verification](#native-build-memory-and-verification)
 for the build measurements. The RP2350 port uses the
-same LCD SPI1, keyboard I²C, SD SPI0/DMA and UART0 routing. The exception
-is the pinned FatFs dependency's RP2040-only RTC backend: Pico 2 uses SDK
+same LCD SPI1, keyboard I²C, SD SPI0 and UART0 routing. Pico 2 uses
+polling rather than DMA for SD transfers. In place of the pinned FatFs
+dependency's RP2040-only RTC backend, Pico 2 uses SDK
 uptime added to the same synthetic epoch.
 
 For a direct-boot board, the game harness copies the selected UF2,

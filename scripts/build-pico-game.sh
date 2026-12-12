@@ -4,11 +4,14 @@ cd "$(dirname "$0")/.."
 root=$PWD
 board=${1:-${PICO_BOARD:-pico}}
 case "$board" in
-    pico) chip=rp2040; family=rp2040; loader=--uf2-loader; uf2_options=() ;;
-    pico2) chip=rp2350; family=rp2350-arm-s; loader=--uf2-loader-pico2; uf2_options=(--abs-block) ;;
+    pico) chip=rp2040; family=rp2040; loader=--uf2-loader; uf2_options=(); sd_no_dma=OFF ;;
+    pico2) chip=rp2350; family=rp2350-arm-s; loader=--uf2-loader-pico2; uf2_options=(--abs-block); sd_no_dma=ON ;;
     *) echo "Use pico or pico2" >&2; exit 2 ;;
 esac
 build="$root/.build/arm-$board-game"
+if [[ -n ${NH_SD_NO_DMA:-} && $NH_SD_NO_DMA != "$sd_no_dma" ]]; then
+    build+=-sd-override
+fi
 sdk=${PICO_SDK_PATH:-"$root/.build/pico-sdk-2.1.1"}
 data="$root/.build/pico-data"
 [[ -f "$data/include/date.h" ]] || { echo "Run scripts/build-pico-data.sh first." >&2; exit 1; }
@@ -24,6 +27,7 @@ python3 scripts/pico-stack.py "$loader" \
 cmake -S pico -B "$build" -G Ninja -DPICO_BOARD="$board" -DPICO_SDK_PATH="$sdk" \
     -DPICO_TINYUSB_PATH="$root/.build/tinyusb-86ad6e56c1700e85f1c5678607a762cfe3aa2f47" \
     -DPICO_PLATFORM="$family" -DCMAKE_BUILD_TYPE=MinSizeRel -DNH_PICO_GAME=ON \
+    -DNH_SD_NO_DMA="${NH_SD_NO_DMA:-$sd_no_dma}" \
     -DNH_FATFS_PATH="$root/.build/no-OS-FatFS-SD-SPI-RPi-Pico-196016f525e5b9c161f2b965ddd3045a4ef87649" \
     -DNH_STACK_LINKER_SCRIPT="$build/memmap-game.ld" \
     -DNH_SOURCE_LIST="$build/sources.cmake"

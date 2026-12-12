@@ -141,15 +141,18 @@ static void read_save_name(const char *path, char name[GAME_PLAYER_NAME_SIZE])
 
 int game_storage_list(game_playground *entries, size_t capacity)
 {
+    absolute_time_t started = get_absolute_time();
+    const char *operation = "mount";
     FRESULT result = f_mount(&filesystem, "0:", 1);
     if (result != FR_OK)
-        return translate_error(result);
+        goto read_error;
     DIR directory;
+    operation = "open NHPROBE";
     result = f_opendir(&directory, "0:/NHPROBE");
     if (result == FR_NO_PATH || result == FR_NO_FILE)
         return 0;
     if (result != FR_OK)
-        return translate_error(result);
+        goto read_error;
     size_t count = 0;
     FILINFO entry, file;
     char path[42];
@@ -179,7 +182,14 @@ int game_storage_list(game_playground *entries, size_t capacity)
             game->saves |= GAME_SAVE_WIZARD;
     }
     f_closedir(&directory);
-    return result == FR_OK ? (int)count : translate_error(result);
+    if (result == FR_OK)
+        return (int)count;
+    operation = "read NHPROBE directory";
+
+read_error:
+    printf("SD: %s failed (FatFs %d, %lu ms)\r\n", operation, (int)result,
+           (unsigned long)(absolute_time_diff_us(started, get_absolute_time()) / 1000));
+    return translate_error(result);
 }
 
 int game_storage_erase_save(const char *id, unsigned profile)

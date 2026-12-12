@@ -70,7 +70,9 @@ static void draw_entries(void)
 {
     if (game_count <= 0) {
         screen_line(FIRST_GAME_ROW, game_count < 0 ? "Cannot read SD card." : "No NetHack data on SD.", false);
-        screen_line(FIRST_GAME_ROW + 1, "Copy NHPROBE from the release to the SD root.", false);
+        screen_line(FIRST_GAME_ROW + 1, game_count < 0
+                    ? "R: retry SD access"
+                    : "Copy NHPROBE from the release to the SD root.", false);
     } else {
         for (int i = 0; i < VISIBLE_GAMES; ++i) {
             int index = i + first_visible;
@@ -122,6 +124,13 @@ static void draw_entries(void)
 
 static void refresh_menu(void)
 {
+    panel_set_cursor(false);
+    panel_reset(wide_font ? TERM_LARGE_COLUMNS : TERM_COLUMNS, TERM_ROWS);
+    stdio_puts_raw("\033[H\033[2J");
+    screen_line(1, "  NetHack 3.6.7", true);
+    screen_line(FIRST_GAME_ROW, "Checking SD card...", false);
+    panel_flush();
+
     game_count = game_storage_list(entries, MENU_CAPACITY);
     selected = first_visible = 0;
     if (game_count > 0)
@@ -135,10 +144,6 @@ static void refresh_menu(void)
     if (selected >= VISIBLE_GAMES)
         first_visible = selected - VISIBLE_GAMES + 1;
 
-    panel_set_cursor(false);
-    panel_reset(wide_font ? TERM_LARGE_COLUMNS : TERM_COLUMNS, TERM_ROWS);
-    stdio_puts_raw("\033[H\033[2J");
-    screen_line(1, "  NetHack 3.6.7", true);
     draw_entries();
 }
 
